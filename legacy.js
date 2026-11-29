@@ -572,8 +572,8 @@ function vDoc(){
   if(admin){
     if(isInv){
       if(d.status==='draft') acts=b('Send…','send',true)+b('Mark as sent','marksent')+b('Edit','edit')+b('Make PDF','pdf')+b('Delete','delete');
-      else if(d.status!=='paid') acts=b('Record payment','pay',true)+b('Send again…','send')+b('Edit due date or notes','edit')+b('Refresh PDF','pdf');
-      else acts=b('Refresh PDF','pdf');
+      else if(d.status!=='paid') acts=b('Record payment','pay',true)+b('Send again…','send')+b('Edit invoice','editsent')+b('Refresh PDF','pdf')+(invPaid(d)>0||jparse(d.payments,[]).length?'':b('Delete invoice','delsent'));
+      else acts=b('Edit invoice','editsent')+b('Refresh PDF','pdf');
     } else {
       if(d.status==='draft') acts=b('Send…','send',true)+b('Mark as sent','marksent')+b('Edit','edit')+b('Make PDF','pdf')+b('Delete','delete');
       else if(d.status==='sent') acts=b('Approved','approve',true)+b('Declined','decline')+b('Send again…','send')+b('Refresh PDF','pdf');
@@ -725,7 +725,7 @@ function vEdit(){
       '<div id="edtotals" class="totbox">'+edTotalsHtml()+'</div>'+
       '<div class="frow"><div class="fld"><label for="f-notes">Note on the '+(isInv?'invoice':'quote')+' (optional)</label><textarea class="f" id="f-notes" data-f="notes" rows="3">'+esc(ed.notes)+'</textarea></div>'+
         '<div class="fld"><label for="f-to_email">Client email</label><input class="f" type="email" id="f-to_email" data-f="to_email" placeholder="name@company.com" value="'+esc(ed.to_email)+'"></div></div>'+
-      '<div class="btnrow"><button class="btn primary" data-act="ed-save">'+(lock?'Save changes':'Save draft')+'</button><button class="btn" data-act="ed-cancel">Cancel</button></div>'+
+      (ed.sent?'<div class="banner" style="margin-bottom:12px">This invoice was already sent. Saving keeps its number, updates its income line and makes a new PDF. Send it again afterwards so the client has the corrected copy.</div>':'')+'<div class="btnrow"><button class="btn primary" data-act="ed-save">'+(lock||ed.sent?'Save changes':'Save draft')+'</button><button class="btn" data-act="ed-cancel">Cancel</button></div>'+
     '</div><div class="prevcol"><span class="mono" style="display:block;margin-bottom:8px">Live preview</span>'+paperBox()+'</div></div>';
 }
 function edSave(){
@@ -741,6 +741,11 @@ function edSave(){
   if(ed.type==='invoice'&&(t.adv<0||t.adv>t.total)){toast('The advance cannot be more than the total.');return;}
   var isInv=ed.type==='invoice', payload={number:ed.number,client:client,project:ed.project,date:ed.date,notes:ed.notes,subject:ed.subject,to_email:ed.to_email,lines:lines};
   if(isInv){payload.due=ed.due;payload.label=ed.label;payload.advance_applied=t.adv;payload.quote_no=ed.quote_no;} else payload.valid_until=ed.valid_until;
+  if(isInv&&ed.sent){
+    call('obwInvEdit',[payload],function(res){ state.dtype='invoice';state.dno=res.invoice.number;state.ed=null; if(window.reloadData) reloadData(function(){go('doc');}); else go('doc'); },
+      'Saved. Use Send again… so the client gets the corrected PDF');
+    return;
+  }
   call(isInv?'saveInvoice':'saveQuote',[payload],function(res){
     var d=isInv?res.invoice:res.quote;
     if(ed.client==='__new'&&!clientRow(client)) DATA.clients.push({name:client,type:'One-off'});
@@ -836,6 +841,13 @@ function doAct(act,el){
     case 'new-inv': startNew('invoice',{project:attr('data-project')||''}); break;
     case 'new-qt': startNew('quote',{project:attr('data-project')||''}); break;
     case 'edit': startEdit(type,no); break;
+    case 'editsent': startEdit(type,no); state.ed.locked=false; state.ed.sent=true; go('edit'); break;
+    case 'delsent': openModal({kind:'confirm',title:'Delete invoice '+no+'?',text:'It has been sent, but no payment is recorded. This removes the invoice, its income line in Entries and its PDF. The number is not reused. If the client needs a corrected invoice, Edit invoice is usually better.',ok:'Delete invoice',okAct:'m-delsent'}); break;
+    case 'm-delsent':
+      call('obwInvDelete',[no,'Deleted after sending'],function(){
+        for(var i=DATA.invoices.length-1;i>=0;i--) if(String(DATA.invoices[i].number)===String(no)) DATA.invoices.splice(i,1);
+        closeModal(); state.dtab='invoice'; if(window.reloadData) reloadData(function(){go('docs');}); else go('docs');
+      },'Invoice deleted'); break;
     case 'ed-cancel': var e0=state.ed; state.ed=null; if(e0&&e0.number){state.dtype=e0.type;state.dno=e0.number;go('doc');} else go('docs'); break;
     case 'ed-add': state.ed.lines.push(newLine()); go('edit'); break;
     case 'ed-rm': state.ed.lines.splice(+attr('data-i'),1); go('edit'); break;

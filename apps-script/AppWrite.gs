@@ -40,7 +40,9 @@ var OBW_ACTIONS = {
   obwBankAsk: obwBankAsk_,
   obwBankApply: obwBankApply_,
   obwBankAuto: obwBankAuto_,
-  obwBankUndo: obwBankUndo_
+  obwBankUndo: obwBankUndo_,
+  obwInvEdit: obwInvEdit_,
+  obwInvDelete: obwInvDelete_
 };
 
 // Fields the app may write. Anything else in a request is ignored.
@@ -1723,4 +1725,80 @@ function obwAsUser_(user, fn) {
   var had = typeof API_EMAIL_ !== 'undefined', old;
   if (had) { old = API_EMAIL_; API_EMAIL_ = user.email; }
   try { return fn(); } finally { if (had) API_EMAIL_ = old; }
+}
+
+
+/* =====================  Edit or delete an invoice after it was sent (29 Nov)  ===================== */
+
+/** Full edit of a sent, part paid or paid invoice: lines, client, project, dates, subject, advance. Keeps its number,
+ *  updates its income entry to match, re-makes the PDF, and logs the change. The new amount due cannot fall below what was already paid. */
+function obwInvEdit_(user, args) {
+  obwRequireAdmin_(user);
+  var o = args[0] || {}, out = {};
+  obwAsUser_(user, function () {
+    withLock_(function () {
+      var u = currentUser_(), inv = findRow_('Invoices', 'number', o.number);
+      if (!inv) throw new Error('Invoice not found.');
+      if (inv.status === 'draft') throw new Error('This is still a draft: use Save draft.');
+      var client = String(o.client || '').trim(); if (!client) throw new Error('Choose a client.');
+      var lines = normLines_(o.lines); if (!lines.length) throw new Error('Add at least one line.');
+      if (lines.some(function (l) { return !l.desc; })) throw new Error('Every line needs a description.');
+      var total = sumLines_(lines), adv = r2_(toNum_(o.advance_applied));
+      if (total <= 0) throw new Error('The total must be more than zero.');
+      if (adv < 0 || adv > total) throw new Error('The advance deducted cannot be more than the total.');
+      var due = r2_(total - adv), paid = r2_(toNum_(inv.paid_amount));
+      if (inv.status === 'paid' && !paid) paid = dueOf_(inv);      // marked paid before payments were tracked
+      if (due < paid - 0.005) throw new Error('LKR ' + money_(paid) + ' has already been paid on this invoice, so the new amount due cannot be less. Undo the payment first.');
+      var date = String(o.date || inv.date).slice(0, 10), ents = invEntries_(inv.number);
+      if (ents.length > 1) throw new Error('This invoice has ' + ents.length + ' income lines in Entries. Change them there, or ask Claude to merge them first.');
+      assertOpen_(date); assertOpen_(inv.date); ents.forEach(function (e) { assertOpen_(e.date); });
+      ensureClient_(u, client);
+      var sd = parseJson_(inv.status_dates, {}); sd.edited = today_();
+      var status = inv.status === 'sent' ? 'sent' : (paid >= due - 0.005 ? 'paid' : (paid > 0 ? 'part paid' : 'sent'));
+      if (status === 'paid' && !sd.paid) sd.paid = today_();
+      if (status !== 'paid') delete sd.paid;
+      var row = { number: inv.number, client: client, project: o.project || '', date: date, due: String(o.due || inv.due).slice(0, 10), lines: JSON.stringify(lines), total: total,
+        advance_applied: adv, subject: String(o.subject || '').trim(), notes: o.notes == null ? inv.notes : o.notes, label: o.label || inv.label || 'Full payment',
+        to_email: o.to_email == null ? inv.to_email : o.to_email, status: status, status_dates: JSON.stringify(sd) };
+      out.invoice = upsert_(u, 'Invoices', 'number', row, 'Edited after sending' + (o.reason ? ': ' + o.reason : ''));
+      if (ents.length === 1) {
+        var e = ents[0], label = row.label;
+        upsert_(u, 'Entries', 'id', { id: e.id, amount: due, payee: client, project: row.project, date: date, account: row.project ? '4010' : (String(e.account) === '4020' ? '4020' : '4090'),
+          cost_type: label, description: inv.number + ' (' + label + ')' }, 'Invoice ' + inv.number + ' edited');
+        out.entries = allocatePaid_(u, out.invoice, paid, sd.paid || '', '');
+      } else {
+        var ne = createIncomeEntry_(u, out.invoice, inv.pdf_url);   // sent before income lines existed: add it now
+        out.entries = ne ? [ne] : [];
+      }
+      var pdf = makePdf_('invoice', out.invoice);
+      out.invoice = upsert_(u, 'Invoices', 'number', { number: inv.number, pdf_url: pdf.url }, 'PDF re-made after edit');
+    });
+  });
+  try { afterWrite_(); } catch (x) { /* mirror catches up hourly */ }
+  return out;
+}
+
+/** Deletes a sent invoice that has no payments: removes its income entry and its PDF. The number is not reused. */
+function obwInvDelete_(user, args) {
+  obwRequireAdmin_(user);
+  var number = String(args[0] || ''), reason = String(args[1] || '').trim(), out = { deleted: number, removedEntries: [] };
+  obwAsUser_(user, function () {
+    withLock_(function () {
+      var u = currentUser_(), inv = findRow_('Invoices', 'number', number);
+      if (!inv) throw new Error('Invoice not found.');
+      var pays = parseJson_(inv.payments, []);
+      if (inv.status === 'paid' || toNum_(inv.paid_amount) > 0 || pays.length) throw new Error('A payment is recorded on ' + number + '. Undo the payment first, then delete.');
+      var ents = invEntries_(number);
+      assertOpen_(inv.date); ents.forEach(function (e) { assertOpen_(e.date); if (e.bank_line_id) throw new Error('Its income line ' + e.id + ' is linked to a bank line. Undo that match first.'); });
+      ents.forEach(function (e) { deleteRow_(u, 'Entries', 'id', e.id, 'Invoice ' + number + ' deleted' + (reason ? ': ' + reason : '')); out.removedEntries.push(e.id); });
+      if (inv.pdf_url) trashDoc_(inv.pdf_url);
+      deleteRow_(u, 'Invoices', 'number', number, 'Sent invoice deleted' + (reason ? ': ' + reason : ''));
+      if (inv.quote_no) {
+        var q = findRow_('Quotes', 'number', inv.quote_no);
+        if (q && q.status === 'invoiced') out.quote = upsert_(u, 'Quotes', 'number', { number: q.number, status: 'approved', invoice_no: '' }, 'Invoice ' + number + ' deleted');
+      }
+    });
+  });
+  try { afterWrite_(); } catch (x) { /* mirror catches up hourly */ }
+  return out;
 }
