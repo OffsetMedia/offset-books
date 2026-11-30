@@ -395,11 +395,21 @@ function vProject(){
 }
 
 /* ---------- clients, crew ---------- */
+function clientForm(c){
+  function fld(k,lab,type){return '<div class="fld"><label for="cl-'+k+'">'+lab+'</label><input class="f" id="cl-'+k+'" data-clf="'+k+'" type="'+(type||'text')+'" value="'+esc(c[k]||'')+'"></div>';}
+  var used=DATA.projects.filter(function(p){return p.client===c.name;}).length+DATA.invoices.filter(function(i){return i.client===c.name;}).length;
+  return '<div class="cl-edit"><div class="frow">'+fld('name','Client name')+fld('type','Type (e.g. One-off, Retainer)')+'</div>'+
+    '<div class="frow">'+fld('contact','Contact person')+fld('email','Email','email')+fld('phone','Phone','tel')+'</div>'+
+    '<div class="frow">'+fld('address','Address (shown on invoices)')+fld('notes','Notes')+'</div>'+
+    (used?'<p class="note">If you change the name, its '+used+' project'+(used===1?'':'s')+' and invoices move to the new name too. Invoices already sent keep the old spelling in their PDF until you press Refresh PDF.</p>':'')+
+    '<div class="btnrow"><button class="btn primary" data-act="cl-save">Save client</button><button class="btn" data-act="cl-cancel">Cancel</button></div></div>';
+}
 function vClients(){
   var rows=DATA.clients.map(function(c){
     var inv=0,rec=0,n=0;
     DATA.projects.forEach(function(p){ if(p.client===c.name){n++;var s=C.byP[p.id];inv+=s.invoiced;rec+=s.received;} });
-    return '<tr><td class="name">'+esc(c.name)+'<small>'+esc(c.notes)+'</small></td><td>'+esc(c.type||'-')+'</td><td class="r num">'+n+'</td><td class="r num">'+fmt(inv)+'</td><td class="r num">'+fmt(rec)+'</td><td class="r num">'+fmt(inv-rec)+'</td></tr>';
+    if(state.clEdit===c.name) return '<tr><td colspan="6">'+clientForm(c)+'</td></tr>';
+    return '<tr'+(ROLE==='admin'?' class="click" data-cledit="'+esc(c.name)+'" title="Click to edit"':'')+'><td class="name">'+esc(c.name)+'<small>'+esc([c.contact,c.email,c.phone].filter(Boolean).join(' · ')||c.notes||'')+'</small></td><td>'+esc(c.type||'-')+'</td><td class="r num">'+n+'</td><td class="r num">'+fmt(inv)+'</td><td class="r num">'+fmt(rec)+'</td><td class="r num">'+fmt(inv-rec)+'</td></tr>';
   }).join('');
   return '<div class="head"><div><span class="mono">'+DATA.clients.length+' clients</span><h1>Clients</h1></div></div><div class="tablewrap"><table><thead><tr><th>Client</th><th>Type</th><th class="r">Projects</th><th class="r">Invoiced</th><th class="r">Received</th><th class="r">Owed</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
@@ -841,6 +851,11 @@ function doAct(act,el){
     case 'new-inv': startNew('invoice',{project:attr('data-project')||''}); break;
     case 'new-qt': startNew('quote',{project:attr('data-project')||''}); break;
     case 'edit': startEdit(type,no); break;
+    case 'cl-cancel': state.clEdit=null; go('clients'); break;
+    case 'cl-save':
+      var oldN=state.clEdit, f={}; document.querySelectorAll('[data-clf]').forEach(function(i){f[i.getAttribute('data-clf')]=i.value;});
+      if(!String(f.name||'').trim()){toast('The client name cannot be empty.');return;}
+      call('obwClientSave',[oldN,f],function(){state.clEdit=null; if(window.reloadData) reloadData(function(){go('clients');}); else go('clients');},'Client saved'); break;
     case 'editsent': startEdit(type,no); state.ed.locked=false; state.ed.sent=true; go('edit'); break;
     case 'delsent': openModal({kind:'confirm',title:'Delete invoice '+no+'?',text:'It has been sent, but no payment is recorded. This removes the invoice, its income line in Entries and its PDF. The number is not reused. If the client needs a corrected invoice, Edit invoice is usually better.',ok:'Delete invoice',okAct:'m-delsent'}); break;
     case 'm-delsent':
@@ -1977,7 +1992,8 @@ document.addEventListener('click',function(e){
   var vd=t.closest('[data-vendor]'); if(vd){state.vsel=vd.getAttribute('data-vendor');go('vendors');return;}
   var at=t.closest('[data-atab]'); if(at){state.atab=at.getAttribute('data-atab');go('acct');return;}
   var pm=t.closest('[data-pm]'); if(pm){state.pmonth=pm.getAttribute('data-pm');go('pay');return;}
-  var cm=t.closest('[data-cm]'); if(cm){state.cmonth=cm.getAttribute('data-cm');state.calSel=null;go('cal');return;}
+  var ce=t.closest('[data-cledit]'); if(ce&&!t.closest('.cl-edit')){state.clEdit=ce.getAttribute('data-cledit');go('clients');var fi=document.getElementById('cl-name');if(fi)fi.focus();return;}
+    var cm=t.closest('[data-cm]'); if(cm){state.cmonth=cm.getAttribute('data-cm');state.calSel=null;go('cal');return;}
   var cp=t.closest('[data-calpid]'); if(cp){var k={pid:cp.getAttribute('data-calpid'),date:cp.getAttribute('data-caldate')};state.calSel=(state.calSel&&state.calSel.pid===k.pid&&state.calSel.date===k.date)?null:k;go('cal');var pn=document.querySelector('.cal-panel');if(pn)pn.scrollIntoView({block:'nearest',behavior:'smooth'});return;}
   var co=t.closest('[data-calopen]'); if(co){openProject(co.getAttribute('data-calopen'));return;}
   var cb=t.closest('[data-calbill]'); if(cb){var b=cb.getAttribute('data-calbill').split('|');call('saveRecurring',[{name:b[0],amount:b[1],day:b[2],colour:'#8E949E'},''],function(){go('cal');},'Added to the calendar');return;}

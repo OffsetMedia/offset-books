@@ -561,3 +561,10 @@ main.gl-enter .gl-line { animation: gl-draw 900ms cubic-bezier(.23,1,.32,1) both
 .cal-dot { background: var(--accent) !important; }
 .cal-panel { margin-top: 20px; }
 .cal-panel .ptitle { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+
+/* client edit form */
+.cl-edit { padding: 8px 0 4px; display: flex; flex-direction: column; gap: 16px; }
+.cl-edit .frow { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 0; }
+.cl-edit .fld { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.cl-edit .note { margin: 0; }
+.cl-edit .btnrow { margin: 0; }

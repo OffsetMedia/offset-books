@@ -42,7 +42,8 @@ var OBW_ACTIONS = {
   obwBankAuto: obwBankAuto_,
   obwBankUndo: obwBankUndo_,
   obwInvEdit: obwInvEdit_,
-  obwInvDelete: obwInvDelete_
+  obwInvDelete: obwInvDelete_,
+  obwClientSave: obwClientSave_
 };
 
 // Fields the app may write. Anything else in a request is ignored.
@@ -1800,5 +1801,43 @@ function obwInvDelete_(user, args) {
     });
   });
   try { afterWrite_(); } catch (x) { /* mirror catches up hourly */ }
+  return out;
+}
+
+
+/* =====================  Edit a client, including fixing the spelling of the name (30 Nov)  ===================== */
+
+/** args: [oldName, { name, type, contact, email, phone, address, notes }]. A new name is carried into every project,
+ *  invoice, quote and income line that uses the old one, so nothing loses its client. Every change is logged. */
+function obwClientSave_(user, args) {
+  obwRequireAdmin_(user);
+  var old = String(args[0] || '').trim(), f = args[1] || {}, name = String(f.name || '').replace(/\s+/g, ' ').trim(), out = { renamed: {} };
+  if (!old) throw obwErr_('Client not found.');
+  if (!name) throw obwErr_('The client name cannot be empty.');
+  var lock = obwLock_();
+  try {
+    var ct = obwTable_('Clients'); obwEnsureCols_(ct, ['address']); ct = obwTable_('Clients');
+    var row = ct.rows.filter(function (c) { return String(c.name) === old; })[0];
+    if (!row) throw obwErr_('Client "' + old + '" not found.');
+    if (name !== old && ct.rows.some(function (c) { return c !== row && String(c.name).trim().toLowerCase() === name.toLowerCase(); }))
+      throw obwErr_('A client called "' + name + '" already exists. Clients are kept separate on purpose, so pick a different name.');
+    var patch = { name: name }, fields = ['name'];
+    ['type', 'contact', 'email', 'phone', 'address', 'notes'].forEach(function (k) { if (f[k] !== undefined) { patch[k] = String(f[k] == null ? '' : f[k]).trim(); fields.push(k); } });
+    if (patch.email && !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(patch.email)) throw obwErr_('That email address does not look right.');
+    fields.forEach(function (k) { if (String(row[k] == null ? '' : row[k]) !== String(patch[k])) obwAudit_(user, 'Clients', old, k, row[k], patch[k], 'Client edited'); });
+    obwWriteCells_(ct, row._row, patch, fields);
+    if (name !== old) {
+      // carry the new name everywhere the old one is used
+      [['Projects', 'client', 'id'], ['Invoices', 'client', 'number'], ['Quotes', 'client', 'number']].forEach(function (x) {
+        var t = obwTryTableObj_(x[0]); if (!t) return; var n = 0;
+        t.rows.forEach(function (r) { if (String(r[x[1]]) === old) { var p = {}; p[x[1]] = name; obwWriteCells_(t, r._row, p, [x[1]]); obwAudit_(user, x[0], r[x[2]], x[1], old, name, 'Client renamed'); n++; } });
+        out.renamed[x[0]] = n;
+      });
+      var et = obwTryTableObj_('Entries'), ne = 0;
+      if (et) et.rows.forEach(function (e) { if (e.kind === 'income' && String(e.payee) === old) { obwWriteCells_(et, e._row, { payee: name }, ['payee']); obwAudit_(user, 'Entries', e.id, 'payee', old, name, 'Client renamed'); ne++; } });
+      out.renamed.Entries = ne;
+    }
+  } finally { lock.releaseLock(); }
+  out.client = { name: name };
   return out;
 }
