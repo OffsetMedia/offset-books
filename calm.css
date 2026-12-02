@@ -172,3 +172,11 @@ body *:not(svg):not(path) { font-family: 'Inter Tight', system-ui, sans-serif !i
 @media (min-width: 821px) { #hm-toast { bottom: 32px; } .hm-stats b { font-size: 22px; } }
 @media (prefers-reduced-motion: reduce) { .hm-item, .hm-seg, #hm-toast { transition: none; } }
 :root[data-accent="bone"] #hm-toast button { color: var(--bg); text-decoration: underline; }
+
+/* ---------- other pages (stage 3) ---------- */
+input[type=file] { font: 500 13px 'Inter Tight', sans-serif; color: var(--mut); }
+input[type=file]::file-selector-button { height: 36px; padding: 0 16px; margin-right: 12px; border: 0; border-radius: 99px; background: var(--chipbg); color: var(--fg); font: 500 13px 'Inter Tight', sans-serif; cursor: pointer; }
+.pill, .tag { border-radius: 99px !important; font-weight: 500; }
+.tablewrap { overflow: auto; }
+td.num, .num { font-variant-numeric: tabular-nums; }
+.sec h3 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
