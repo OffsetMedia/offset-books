@@ -757,7 +757,7 @@ function obwAuditIssues_() {
   });
   Object.keys(perInv).forEach(function (no) {
     var inv = invByNo[no]; if (!inv) return;
-    var sum = perInv[no].reduce(function (t, e) { return t + obwNum_(e.amount); }, 0), due = obwNum_(inv.total) - obwNum_(inv.advance_applied);
+    var sum = perInv[no].reduce(function (t, e) { return t + obwNum_(e.amount); }, 0), due = obwNum_(inv.total);   // full total: advances are paid as their own receipts
     if (!perInv[no].multi && due > 0 && sum > due + 1) add('inc-double-' + no, 'high', 'Income for ' + no + ' is counted more than once', perInv[no].map(function (e) { return e.id; }).join(', ') + ' add up to LKR ' + money(sum) + ' but the invoice is LKR ' + money(due) + '.', { type: 'search', id: no });
   });
 
