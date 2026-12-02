@@ -180,3 +180,9 @@ input[type=file]::file-selector-button { height: 36px; padding: 0 16px; margin-r
 .tablewrap { overflow: auto; }
 td.num, .num { font-variant-numeric: tabular-nums; }
 .sec h3 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+
+/* ---------- leftovers ---------- */
+svg text { font-family: 'Inter Tight', system-ui, sans-serif !important; }
+:root[data-theme="light"] .hm-seg, :root[data-theme="light"] .hm-key i { background: #C4C4BE; }
+:root[data-theme="light"] .hm-seg.on, :root[data-theme="light"] .hm-key.on i { background: var(--accent); }
+:root[data-theme="light"] .card, :root[data-theme="light"] .panel, :root[data-theme="light"] .kpi, :root[data-theme="light"] .tile { box-shadow: none !important; }
