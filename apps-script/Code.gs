@@ -253,7 +253,7 @@ function projectTotals_(projects, entries) {
     if (!s) return;
     var a = toNum_(e.amount);
     if (e.kind === 'income') { s.inv += a; s.rec += paidOf_(e); }
-    else if (e.kind === 'cost' && String(e.account) !== '1400') s.cost += a;
+    else if (e.kind === 'cost' && !/^[123]/.test(String(e.account))) s.cost += a;
   });
   var rows = [['id', 'name', 'client', 'status', 'agreed_fee', 'invoiced', 'received', 'owed', 'costs', 'profit', 'margin']];
   projects.forEach(function (p) {

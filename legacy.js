@@ -37,6 +37,8 @@ function docInfo(e){
   if(d==='bank line only') return String(e.payment_method)==='Bank transfer'?{t:'Missing',k:'warn',miss:true}:{t:'Bank line',k:'mute',miss:false};
   return {t:'-',k:'mute',miss:false};
 }
+/* Balance-sheet accounts (1xxx assets incl. petty cash 1020 and director loan 1400, 2xxx liabilities, 3xxx equity) are not profit or cost. */
+function notPL(e){return /^[123]/.test(String(e.account||''));}
 function paidOf(e){return e.paid_status==='paid'?num(e.amount):num(e.paid_amount);}
 function invNo(e){var m=/(NOINV-[\w-]+|INV-\d+)/.exec(String(e.description||''));return m?m[1]:'';}
 
@@ -53,7 +55,7 @@ function compute(){
     if(e.kind==='income'){
       if(s){s.invoiced+=a; s.ninv++; s.received+=paidOf(e);}
       var b=bm(m); b.rev+=a; b.n++; (ai?b.ai:b.prod).rev+=a;
-    } else if(e.kind==='cost' && String(e.account)!=='1400'){
+    } else if(e.kind==='cost' && !notPL(e)){
       var tgt = s || general; tgt.costs+=a; tgt.byType[e.cost_type]=(tgt.byType[e.cost_type]||0)+a;
       if(s && docInfo(e).miss) s.missing++;
       var b2=bm(m); b2.cost+=a; if(!s) b2.over+=a; (ai?b2.ai:b2.prod).cost+=a;
@@ -130,16 +132,15 @@ function card(l,v,cls,sub){return '<div class="card"><span class="mono">'+esc(l)
 function invoiceInfo(){var m={};(DATA.invoices||[]).forEach(function(i){m[i.number]=i;});return m;}
 function sentDate(inv){try{return JSON.parse(inv.status_dates||'{}').sent||'';}catch(e){return '';}}
 
-/* clients owe: unpaid income entries, grouped by client */
+/* clients owe: open invoices (Invoices tab), grouped by client. Drafts count (billed work not yet sent). */
 function owedList(){
-  var inv=invoiceInfo(), groups={}, total=0;
-  DATA.entries.forEach(function(e){
-    if(e.kind!=='income'||e.paid_status==='paid') return;
-    var a=num(e.amount)-paidOf(e); if(a<=0.005) return; total+=a;
-    var no=invNo(e), i=inv[no]||{}, due=String(i.due||''), sent=sentDate(i);
-    var g=groups[e.payee]||(groups[e.payee]={who:e.payee,amt:0,n:0,no:no,late:0,due:'',sent:''});
+  var groups={}, total=0;
+  (DATA.invoices||[]).forEach(function(i){
+    var a=invOwed(i); if(a<=0.005) return; total+=a;
+    var no=i.number, due=String(i.due||'').slice(0,10), sent=sentDate(i), who=i.client||'(no client)';
+    var g=groups[who]||(groups[who]={who:who,amt:0,n:0,no:no,late:0,due:'',sent:''});
     g.amt+=a; g.n++;
-    if(due){ var late=daysFrom(due,TODAY); if(late>g.late) g.late=late; if(!g.due||due<g.due) g.due=due; }
+    if(due&&i.status!=='draft'){ var late=daysFrom(due,TODAY); if(late>g.late) g.late=late; if(!g.due||due<g.due) g.due=due; }
     if(sent&&(!g.sent||sent>g.sent)) g.sent=sent;
   });
   var rows=Object.keys(groups).map(function(k){
@@ -483,15 +484,15 @@ function invPaid(i){return i.status==='paid'?invDue(i):num(i.paid_amount);}
 function invBal(i){return i.status==='draft'?invDue(i):Math.max(0,r2(invDue(i)-invPaid(i)));}
 /* Old Zoho invoices kept for the audit trail (before the app's books start): never counted as owed. */
 function invLegacy(i){var n=String(i.notes||'');return /imported from zoho/i.test(n)&&/before the app/i.test(n);}
-function invOwed(i){return invLegacy(i)?0:invBal(i);}
+function invOwed(i){return (invLegacy(i)||i.status==='void'||i.status==='cancelled')?0:invBal(i);}
 function invStatus(i){
-  var s=i.status; if(s==='draft'||s==='paid') return s;
+  var s=i.status; if(s==='draft'||s==='paid'||s==='void'||s==='cancelled') return s;
   var due=String(i.due||'').slice(0,10);
   if(due&&due<TODAY) return 'overdue';
   return s==='overdue'?'sent':s;
 }
 function qStatus(q){return (q.status==='sent'&&q.valid_until&&String(q.valid_until).slice(0,10)<TODAY)?'expired':q.status;}
-var STATUS_KIND={draft:'mute',sent:'info','part paid':'warn',paid:'good',overdue:'late',approved:'good',declined:'late',invoiced:'info',expired:'warn'};
+var STATUS_KIND={draft:'mute',sent:'info','part paid':'warn',paid:'good',overdue:'late',void:'mute',cancelled:'mute',approved:'good',declined:'late',invoiced:'info',expired:'warn'};
 function dpill(s){return '<span class="pill '+(STATUS_KIND[s]||'mute')+'">'+esc(s)+'</span>';}
 function findDoc(type,no){var a=(type==='quote'?DATA.quotes:DATA.invoices)||[];for(var i=0;i<a.length;i++) if(String(a[i].number)===String(no)) return a[i];return null;}
 function upsertLocal(arr,row,key){for(var i=0;i<arr.length;i++) if(String(arr[i][key])===String(row[key])){arr[i]=row;return;}arr.push(row);}
@@ -992,7 +993,7 @@ function vEntries(){
   list.forEach(function(e){
     var a=num(e.amount);
     if(e.kind==='income'){inc+=a;ni++;}
-    else if(String(e.account)!=='1400'){costs+=a;nc++; unpaid+=Math.max(0,a-paidOf(e)); if(docInfo(e).miss) miss++;}
+    else if(!notPL(e)){costs+=a;nc++; unpaid+=Math.max(0,a-paidOf(e)); if(docInfo(e).miss) miss++;}
   });
   var cards='<div class="grid g4">'+card('Costs',lkr(costs),'',nc+(nc===1?' entry':' entries'))+card('Income',lkr(inc),'',ni+(ni===1?' entry':' entries'))+card('Costs unpaid',lkr(unpaid),unpaid>0?'':'','Not yet paid out')+card('Documents missing',String(miss),miss?'neg':'','Costs with no invoice or receipt')+'</div>';
   var ms=['All'].concat(fyMonths()), projs=DATA.projects.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
@@ -1683,7 +1684,7 @@ var OH_ORDER=[['People',["Director salary","Ahron's fee",'Other staff and freela
 function vOver(){
   var ms=fyMonths(), sums={}, tot={};
   (DATA.entries||[]).forEach(function(e){
-    if(e.kind!=='cost') return; if(e.project&&String(e.account)!=='1400') return;
+    if(e.kind!=='cost') return; if(e.project&&String(e.account)!=='1400') return; if(notPL(e)&&String(e.account)!=='1400') return;
     var m=String(e.date).slice(0,7); if(ms.indexOf(m)<0) return;
     var g=ohGroup(e), v=num(e.amount); sums[g+'|'+m]=(sums[g+'|'+m]||0)+v; tot[g]=(tot[g]||0)+v;
   });
@@ -1898,10 +1899,10 @@ function spendRoom(){
   var recv=0, recvSoon=0, pay=0, inv=invoiceInfo(), fixed=0, bills=0, fyProfit=0, fy0=fyMonths()[0], fy1=fyMonths()[11];
   DATA.entries.forEach(function(e){
     var a=num(e.amount), d=String(e.date).slice(0,10);
-    if(e.kind==='income'&&e.paid_status!=='paid'){var o=a-paidOf(e); if(o>0.005){recv+=o; var due=String((inv[invNo(e)]||{}).due||''); if(!due||due<=end) recvSoon+=o;}}
     if(e.kind==='cost'&&String(e.account)!=='1400'&&e.paid_status!=='paid'){var o2=a-paidOf(e); if(o2>0.005) pay+=o2;}
-    if(d>=fy0+'-01'&&d<=TODAY&&String(e.account)!=='1400'){fyProfit+=(e.kind==='income'?a:-a);}
+    if(d>=fy0+'-01'&&d<=TODAY&&!notPL(e)&&(e.kind==='income'||e.kind==='cost')){fyProfit+=(e.kind==='income'?a:-a);}
   });
+  (DATA.invoices||[]).forEach(function(i){var o=invOwed(i); if(o<=0.005) return; recv+=o; var due=String(i.due||'').slice(0,10); if(i.status!=='draft'&&(!due||due<=end)) recvSoon+=o;});
   (DATA.recurring||[]).forEach(function(r){
     var amt=num(r.amount), day=num(r.day); if(!amt||!day) return; fixed+=amt;
     var y=+TODAY.slice(0,4), m=+TODAY.slice(5,7);
