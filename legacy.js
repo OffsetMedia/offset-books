@@ -40,6 +40,7 @@ function docInfo(e){
 /* Balance-sheet accounts (1xxx assets incl. petty cash 1020 and director loan 1400, 2xxx liabilities, 3xxx equity) are not profit or cost. */
 function notPL(e){return /^[123]/.test(String(e.account||''));}
 function paidOf(e){return e.paid_status==='paid'?num(e.amount):num(e.paid_amount);}
+function splitNote(n){return String(n||'').replace(/SPLIT:([\w|]+)\s*/,function(_,p){return 'Split evenly: '+p.split('|').join(' + ')+'. ';});}
 function invNo(e){var m=/(NOINV-[\w-]+|INV-\d+)/.exec(String(e.doc_number||'')+' '+String(e.description||''));return m?m[1]:'';}
 
 /* ---------- derived figures (all client-side) ---------- */
@@ -1036,7 +1037,7 @@ function vQueue(){
     else act='<span class="pill '+(KIND[a.status]||'mute')+'">'+esc(a.status)+'</span>'+(a.reason?'<div class="note">'+esc(a.reason)+'</div>':'');
     var src=a.source==='ai'?'<span class="tag info">AI</span> ':(a.source==='rule'?'<span class="tag mute">Rule</span> ':''), conf=a.confidence?'<span class="tag '+(a.confidence==='high'?'good':(a.confidence==='medium'?'warn':'late'))+'">'+esc(a.confidence)+'</span>':'';
     var title=a.kind==='payment'?'Payment on '+esc(a.doc_number):(a.kind==='adjust'?esc(a.payee):(esc(a.payee)||'<span class="note">(who?)</span>'));
-    var sub=[a.kind==='income'?'Income':(a.kind==='cost'?(a.cost_type||''):''),a.description,a.note].filter(String).map(esc).join(' · ');
+    var sub=[a.kind==='income'?'Income':(a.kind==='cost'?(a.cost_type||''):''),a.description,splitNote(a.note)].filter(String).map(esc).join(' · ');
     var bank=a.suggestion?'<small style="color:var(--muted2)">Bank: '+esc(String(a.suggestion).slice(0,70))+'</small>':'';
     return '<tr><td>'+dshort(a.date)+'</td><td class="name"><b>'+title+'</b><small>'+sub+'</small>'+bank+'</td>'+
       '<td class="wrap">'+(a.project?esc(projName(a.project)):'<span class="note">'+(a.kind==='payment'?'':'Overhead')+'</span>')+'</td><td class="r num amt">'+fmt(a.amount)+'</td>'+
@@ -1083,7 +1084,7 @@ function openEntryForm(o){
   }
   openModal({kind:'entry',mode:o.mode||'direct',id:o.entry?o.entry.id:(o.item?o.item.id:''),e:e,file:null,existing:src?String(src.doc_url||''):'',dupAsk:null,
     by:o.item?String(o.item.submitted_by||'').split('@')[0]:'',on:o.item?String(o.item.submitted_at||'').slice(0,10):'',
-    bank:o.item?String(o.item.suggestion||''):'',src:o.item?String(o.item.source||''):'',why:o.item?String(o.item.note||''):'',conf:o.item?String(o.item.confidence||''):''});
+    bank:o.item?String(o.item.suggestion||''):'',src:o.item?String(o.item.source||''):'',why:o.item?splitNote(o.item.note):'',conf:o.item?String(o.item.confidence||''):''});
 }
 function selHtml(list,sel,blank){
   return (blank!=null?'<option value="">'+esc(blank)+'</option>':'')+list.map(function(x){

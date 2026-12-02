@@ -1146,7 +1146,24 @@ function approveItem(id, o, file) {
     if (e.kind === 'income') e.doc_status = url ? 'receipt' : '';
     e.doc_url = url; e.id = nextEntryId_(read_('Entries'));
     e.created_by = a.submitted_by || u.email; e.created_at = now_(); e.bank_line_id = a.bank_line || '';
-    out.entry = upsert_(u, 'Entries', 'id', e, 'Approved from queue ' + id);
+    var sm = /SPLIT:([\w|]+)/.exec(String(a.note || '')), parts = sm ? sm[1].split('|') : [];
+    if (parts.length >= 2 && e.kind === 'cost' && (!e.project || parts.indexOf(String(e.project)) >= 0)) {
+      // two or more shoots that day: one entry per project, amount split evenly, last part takes the rounding (D55)
+      var total = toNum_(e.amount), each = Math.floor(total / parts.length * 100) / 100, ids = [], base = read_('Entries');
+      parts.forEach(function (pid, k) {
+        var x = {}; Object.keys(e).forEach(function (f) { x[f] = e[f]; });
+        x.project = pid; x.amount = k === parts.length - 1 ? r2_(total - each * (parts.length - 1)) : each;
+        if (x.paid_amount !== undefined && x.paid_amount !== '') x.paid_amount = x.amount;
+        x.description = (String(e.description || '') + ' (split ' + (k + 1) + '/' + parts.length + ')').trim();
+        x.id = k === 0 ? e.id : nextEntryId_(base.concat(ids.map(function (i) { return { id: i }; })));
+        ids.push(x.id);
+        var saved = upsert_(u, 'Entries', 'id', x, 'Approved from queue ' + id + ', split evenly (D55)');
+        if (k === 0) out.entry = saved;
+      });
+      out.split = ids;
+    } else {
+      out.entry = upsert_(u, 'Entries', 'id', e, 'Approved from queue ' + id);
+    }
     out.approval = upsert_(u, 'Approvals', 'id', { id: id, status: 'approved', decided_by: u.email, decided_at: now_(), entry_id: e.id, doc_url: url }, 'Approved');
     if (a.bank_line) upsert_(u, 'BankLines', 'id', { id: a.bank_line, status: 'posted', matched_entry: e.id }, 'Posted from approval ' + id);
     if (o && String(o.remember_match || '').trim()) addRuleFromEntry_(o.remember_match, e);
@@ -1722,6 +1739,9 @@ function proposalFromRule_(line, m, ctx) {
     else if (!di.events.length) {
       p.project = '';
       if (di.error) { p.confidence = 'low'; p.reason = 'Calendar could not be read, so shown as overhead'; } else p.reason = 'No shoot on the calendar that day, so overhead';
+    } else if (di.projects.length >= 2) {   // two or more shoots that day: split evenly across them (rulebook D55)
+      p.project = di.projects[0]; p.split = di.projects.slice(0, 8);
+      p.reason = 'SPLIT:' + p.split.join('|') + ' ' + p.split.length + ' shoots that day, split evenly (D55)';
     } else return null;           // a shoot day, but which project is unclear: Claude decides with the event titles
   }
   p.doc = a.doc || docDefault_(p, sqz_(line.description));
@@ -1805,6 +1825,10 @@ function cleanAI_(raw, line, ctx) {
     var inv = ctx.invoices.filter(function (i) { return String(i.number) === String(raw.invoice); })[0];
     if (inv && net <= inv.balance + 0.005) { p.invoice = inv.number; if (!p.project) p.project = inv.project; }
     else { p.kind = 'income'; p.confidence = 'low'; p.reason = ('Not a clear invoice match. ' + p.reason).slice(0, 140); }
+  }
+  if (p.kind === 'cost' && (p.cost_type === 'Transport' || p.cost_type === 'Food')) {
+    var di = dayInfo_(String(line.date).slice(0, 10), ctx.projects);
+    if (di.projects.length >= 2) { p.split = di.projects.slice(0, 8); p.project = p.split[0]; p.reason = ('SPLIT:' + p.split.join('|') + ' ' + p.split.length + ' shoots that day, split evenly (D55)').slice(0, 140); }
   }
   p.doc = docDefault_(p, sqz_(line.description));
   return p;
