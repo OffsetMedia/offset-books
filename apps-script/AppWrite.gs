@@ -808,6 +808,7 @@ function obwAuditIssues_() {
         continue;
       }
       if (!same) continue;
+      if (a.bank_line_id && b.bank_line_id) continue;   // two different bank transactions are two real payments (books rebuilt from the statement, 2 Dec 2026)
       var docA = String(a.doc_number || '').trim().toLowerCase(), docB = String(b.doc_number || '').trim().toLowerCase();
       if (docA.length >= 3 && docA === docB && who(a) === who(b)) { pair(a, b, 'high', 'Same supplier, same invoice number and same amount.'); continue; }
       if (a.kind === 'income') {
