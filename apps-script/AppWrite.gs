@@ -743,6 +743,9 @@ function obwAuditIssues_() {
     if (e.kind !== 'income') return;
     // invoice numbers on the line: doc_number first, else the description (notes are not used: they quote rulebook text)
     var nos = String(e.doc_number || '').match(/INV-\d+/g) || String(e.description || '').match(/INV-\d+/g) || [];
+    // rulebook notes like "D-INV INV-26052004/05/10" or "D-INV INV-26052040+41": one receipt for several invoices
+    var dn = /^D-INV\s+(INV-\d{6})(\d{2})((?:[\/+]\d{2})+)/.exec(String(e.notes || ''));
+    if (dn) { nos = [dn[1] + dn[2]].concat(dn[3].split(/[\/+]/).filter(String).map(function (x) { return dn[1] + x; })); }
     nos = nos.filter(function (n, k) { return nos.indexOf(n) === k; });
     if (!nos.length) return;
     if (nos.length > 1) { nos.forEach(function (n) { if (!perInv[n]) perInv[n] = []; perInv[n].multi = true; }); return; }   // one receipt paying several invoices: counts as income for each, no double-count check
