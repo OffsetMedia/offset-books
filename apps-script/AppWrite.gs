@@ -740,7 +740,7 @@ function obwAuditIssues_() {
   var perInv = {};
   E.forEach(function (e) {
     if (e.kind !== 'income') return;
-    var m = /INV-\d+/.exec(String(e.description || '')); if (!m) return;
+    var m = /INV-\d+/.exec(String(e.doc_number || '') + ' ' + String(e.description || '') + ' ' + String(e.notes || '')); if (!m) return;
     var no = m[0], inv = invByNo[no];
     (perInv[no] = perInv[no] || []).push(e);
     if (!inv) add('inc-noinv-' + e.id, 'high', e.id + ' points at ' + no + ', which is not in Invoices', 'LKR ' + money(obwNum_(e.amount)) + ' from ' + e.payee + ' on ' + e.date + ' is counted as income, but there is no such invoice. If it was a test or a deleted invoice, delete this line.', { type: 'entry', id: e.id });
@@ -755,7 +755,8 @@ function obwAuditIssues_() {
 
   // 1b. sent invoices with no income line (income would be understated)
   I.forEach(function (inv) {
-    if (!/^INV-/.test(inv.number) || inv.status === 'draft' || inv.status === 'void' || inv.status === 'cancelled' || obwLegacyInv_(inv)) return;
+    // cash basis (books rebuilt 2 Dec 2026): income is counted when the money arrives, so only paid or part-paid invoices need an income line
+    if (!/^INV-/.test(inv.number) || (inv.status !== 'paid' && inv.status !== 'part paid') || obwLegacyInv_(inv)) return;
     if (!perInv[inv.number]) add('inv-noinc-' + inv.number, 'high', inv.number + ' (' + inv.client + ', LKR ' + money(obwNum_(inv.total)) + ') has no income line', 'The invoice exists but nothing in Entries counts it as income, so profit is understated. Add the income line (open the invoice and mark it sent, or add it in Entries).', { type: 'invoice', id: inv.number });
   });
 
