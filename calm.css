@@ -126,3 +126,6 @@ tr:hover td { background: var(--row); }
 .gl-accent [data-gl-accent="pink"] { --sw: #E5627E; } .gl-accent [data-gl-accent="warm"] { --sw: #F08BA0; }
 .gl-accent [data-gl-accent="orange"] { --sw: #E8875A; } .gl-accent [data-gl-accent="bone"] { --sw: #ECEAE6; box-shadow: inset 0 0 0 1px var(--line); }
 .gl-accent [data-gl-accent="mint"] { --sw: #7EE0C3; }
+
+/* every text element uses Inter Tight (older rules and inline styles asked for Outfit) */
+body *:not(svg):not(path) { font-family: 'Inter Tight', system-ui, sans-serif !important; }
