@@ -740,8 +740,12 @@ function obwAuditIssues_() {
   var perInv = {};
   E.forEach(function (e) {
     if (e.kind !== 'income') return;
-    var m = /INV-\d+/.exec(String(e.doc_number || '') + ' ' + String(e.description || '') + ' ' + String(e.notes || '')); if (!m) return;
-    var no = m[0], inv = invByNo[no];
+    // invoice numbers on the line: doc_number first, else the description (notes are not used: they quote rulebook text)
+    var nos = String(e.doc_number || '').match(/INV-\d+/g) || String(e.description || '').match(/INV-\d+/g) || [];
+    nos = nos.filter(function (n, k) { return nos.indexOf(n) === k; });
+    if (!nos.length) return;
+    if (nos.length > 1) { nos.forEach(function (n) { if (!perInv[n]) perInv[n] = []; perInv[n].multi = true; }); return; }   // one receipt paying several invoices: counts as income for each, no double-count check
+    var no = nos[0], inv = invByNo[no];
     (perInv[no] = perInv[no] || []).push(e);
     if (!inv) add('inc-noinv-' + e.id, 'high', e.id + ' points at ' + no + ', which is not in Invoices', 'LKR ' + money(obwNum_(e.amount)) + ' from ' + e.payee + ' on ' + e.date + ' is counted as income, but there is no such invoice. If it was a test or a deleted invoice, delete this line.', { type: 'entry', id: e.id });
     else if (inv.client && e.payee && String(inv.client).trim() !== String(e.payee).trim() && inv.client.indexOf(e.payee) === -1 && e.payee.indexOf(inv.client) === -1)
@@ -750,7 +754,7 @@ function obwAuditIssues_() {
   Object.keys(perInv).forEach(function (no) {
     var inv = invByNo[no]; if (!inv) return;
     var sum = perInv[no].reduce(function (t, e) { return t + obwNum_(e.amount); }, 0), due = obwNum_(inv.total) - obwNum_(inv.advance_applied);
-    if (sum > due + 1) add('inc-double-' + no, 'high', 'Income for ' + no + ' is counted more than once', perInv[no].map(function (e) { return e.id; }).join(', ') + ' add up to LKR ' + money(sum) + ' but the invoice is LKR ' + money(due) + '.', { type: 'search', id: no });
+    if (!perInv[no].multi && due > 0 && sum > due + 1) add('inc-double-' + no, 'high', 'Income for ' + no + ' is counted more than once', perInv[no].map(function (e) { return e.id; }).join(', ') + ' add up to LKR ' + money(sum) + ' but the invoice is LKR ' + money(due) + '.', { type: 'search', id: no });
   });
 
   // 1b. sent invoices with no income line (income would be understated)
