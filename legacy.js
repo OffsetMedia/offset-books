@@ -40,7 +40,7 @@ function docInfo(e){
 /* Balance-sheet accounts (1xxx assets incl. petty cash 1020 and director loan 1400, 2xxx liabilities, 3xxx equity) are not profit or cost. */
 function notPL(e){return /^[123]/.test(String(e.account||''));}
 function paidOf(e){return e.paid_status==='paid'?num(e.amount):num(e.paid_amount);}
-function invNo(e){var m=/(NOINV-[\w-]+|INV-\d+)/.exec(String(e.description||''));return m?m[1]:'';}
+function invNo(e){var m=/(NOINV-[\w-]+|INV-\d+)/.exec(String(e.doc_number||'')+' '+String(e.description||''));return m?m[1]:'';}
 
 /* ---------- derived figures (all client-side) ---------- */
 function compute(){

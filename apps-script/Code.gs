@@ -1728,6 +1728,16 @@ function proposalFromRule_(line, m, ctx) {
   return p;
 }
 
+/** AI branch references (AISTAFF, AILOC, AIMODEL, DATACAPTURE ...) always go to the closed AI project P017 (rulebook D57). */
+function aiRefRule_(line, ctx) {
+  var key = sqz_(line.description);
+  if (!/^(AI[A-Z]|DATACAPTURE)|DATACAPTURE/.test(key)) return null;
+  var credit = toNum_(line.amount) > 0, has = ctx.projects.some(function (x) { return String(x.id) === 'P017'; });
+  return { source: 'rule', rule: 'ai-ref', kind: credit ? 'income' : 'cost', payee: '', description: credit ? 'AI data income' : 'AI branch payment', project: has ? 'P017' : '',
+    cost_type: credit ? '' : 'Other', account: credit ? '4020' : '', business_line: 'AI data', invoice: '', confidence: has ? 'high' : 'low',
+    reason: has ? 'AI reference: AI project P017 (D57)' : 'AI reference, but project P017 was not found', doc: credit ? '' : 'bank line only' };
+}
+
 function invoiceMatch_(line, invoices) {
   if (toNum_(line.amount) <= 0) return null;
   var amt = r2_(toNum_(line.amount)), hits = invoices.filter(function (i) { return Math.abs(i.balance - amt) < 0.5; });
@@ -1856,6 +1866,7 @@ function sortStep(statementId) {
           confidence: rp.ok ? 'high' : 'low', reason: rp.ok ? 'Payment reference' : 'Payment reference names a project number that does not exist', doc: rp.doc };
       }
       if (!p) p = invoiceMatch_(l, ctx.invoices);
+      if (!p) p = aiRefRule_(l, ctx);
       if (!p && off) p = fallbackProposal_(l);   // Claude switched off: the line waits for a person instead
       if (p) items[l.id] = { line: l, p: p }; else toAI.push(l);
     });
