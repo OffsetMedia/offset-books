@@ -104,7 +104,7 @@
       window.__OB_BOOT__ = d;
       attachShim();
       var v = '?v=' + encodeURIComponent(window.OB_BUILD || Date.now());
-      return loadScript('extras.js' + v).then(function () { return loadScript('legacy.js' + v); });
+      return loadScript('extras.js' + v).then(function () { return loadScript('legacy.js' + v); }).then(function () { return loadScript('home.js' + v); });
     }).then(function () {
       st.booted = true; st.booting = false; screen('app');
       $('shell').hidden = false;
