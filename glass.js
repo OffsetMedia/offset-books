@@ -228,13 +228,13 @@
   }
 
   /* ---------- accent choice in Settings > Appearance (saved on this device) ---------- */
-  function accentNow() { return root.getAttribute('data-accent') || 'orange'; }
+  function accentNow() { return root.getAttribute('data-accent') || 'pink'; }
   function accentSeg() {
     main.querySelectorAll('.obx-seg[aria-label="Theme"]').forEach(function (seg) {
       var nx = seg.nextElementSibling;
       if (!nx || !nx.classList.contains('gl-accent')) {
         nx = doc.createElement('div'); nx.className = 'obx-seg gl-accent'; nx.setAttribute('role', 'group'); nx.setAttribute('aria-label', 'Accent colour');
-        nx.innerHTML = '<button type="button" class="chip" data-gl-accent="orange">Orange</button><button type="button" class="chip" data-gl-accent="pink">Offset pink</button>';
+        nx.innerHTML = '<button type="button" class="chip" data-gl-accent="pink">Deep pink</button><button type="button" class="chip" data-gl-accent="warm">Warm pink</button><button type="button" class="chip" data-gl-accent="orange">Offset orange</button><button type="button" class="chip" data-gl-accent="bone">Bone</button><button type="button" class="chip" data-gl-accent="mint">Mint</button>';
         seg.parentNode.insertBefore(nx, seg.nextSibling);
       }
       nx.querySelectorAll('[data-gl-accent]').forEach(function (b) { var on = b.getAttribute('data-gl-accent') === accentNow(); if (b.classList.contains('on') !== on) b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
@@ -242,8 +242,8 @@
   }
   doc.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-gl-accent]'); if (!b) return;
-    var a = b.getAttribute('data-gl-accent'); ls('ob_accent', a);
-    if (a === 'orange') root.removeAttribute('data-accent'); else root.setAttribute('data-accent', a);
+    var a = b.getAttribute('data-gl-accent'); ls('ob_accent2', a);
+    if (a === 'pink') root.removeAttribute('data-accent'); else root.setAttribute('data-accent', a);
     accentSeg();
   });
 

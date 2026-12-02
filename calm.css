@@ -1,0 +1,128 @@
+/* Offset Books: calm look (stage 1, 2 Dec 2026). Loaded LAST. Look only: never hides a control.
+   Calm dark base, Inter Tight, one accent the user picks. Replaces the orange liquid glass,
+   except the phone tab bar, which stays glass with a bubble behind the active tab. */
+
+:root {
+  --bg: #121315; --card: #1A1B1E; --line: rgba(255,255,255,.07); --fg: #ECEAE6; --mut: #9A9DA4; --soft: #C9C7C2; --chipbg: rgba(255,255,255,.08);
+  --accent: #E5627E; --accent-rgb: 229,98,126; --glow-rgb: 229,98,126; --on-accent: #0A0A0B;
+  --accent-grad: var(--accent); --accent-soft: rgba(var(--accent-rgb),.14);
+  --void: var(--bg); --night: var(--card); --nav: var(--bg); --border: var(--line); --row: rgba(255,255,255,.05);
+  --bone: var(--fg); --muted: var(--mut); --muted2: var(--mut); --link: var(--fg); --teal: var(--soft); --uv: var(--mut);
+  --cobalt: var(--accent); --magenta: var(--accent);
+  --spring: cubic-bezier(.34,1.56,.64,1); --ease-out: cubic-bezier(.22,1,.36,1);
+  --lg-fill: var(--card); --lg-blur: none; --lg-shadow: none; --lg-rim: none; --lg-sheen: none;
+  --glass: rgba(28,28,30,.62); --glass-line: var(--line); --glass-on: var(--chipbg);
+}
+:root[data-accent="warm"]  { --accent: #F08BA0; --accent-rgb: 240,139,160; --glow-rgb: 240,139,160; }
+:root[data-accent="orange"] { --accent: #E8875A; --accent-rgb: 232,135,90; --glow-rgb: 232,135,90; --on-accent: #1A0E07; }
+:root[data-accent="bone"]  { --accent: #ECEAE6; --accent-rgb: 236,234,230; --glow-rgb: 236,234,230; }
+:root[data-accent="mint"]  { --accent: #7EE0C3; --accent-rgb: 126,224,195; --glow-rgb: 126,224,195; }
+:root[data-theme="light"] {
+  --bg: #F4F4F1; --card: #FFFFFF; --line: rgba(0,0,0,.07); --fg: #0B0B0C; --mut: #6C6C70; --soft: #3A3A3D; --chipbg: rgba(0,0,0,.06);
+  --row: rgba(0,0,0,.04); --glass: rgba(255,255,255,.72);
+}
+:root[data-theme="light"][data-accent="bone"] { --accent: #17181B; --accent-rgb: 23,24,27; --on-accent: #F4F4F1; }
+:root[data-theme="light"][data-accent="mint"] { --accent: #1F8F6E; --accent-rgb: 31,143,110; }
+:root[data-theme="light"]:not([data-accent]), :root[data-theme="light"][data-accent="warm"] { --on-accent: #0A0A0B; }
+
+/* ---------- type ---------- */
+html, body, button, input, select, textarea, .mono, th, .fld > label, h1, h2, h3, .big, .h2big, .obx-sechead h2, .logo .w, .logo .m, .ab-txt b, .ab-mark {
+  font-family: 'Inter Tight', system-ui, sans-serif !important; }
+body { background: var(--bg) !important; color: var(--fg); font-size: 15px; font-variant-numeric: tabular-nums; }
+h1, main .head h1 { font-size: clamp(28px, 4vw, 34px) !important; font-weight: 600 !important; letter-spacing: -.03em !important; line-height: 1.05 !important; }
+h2, main h2, main h3, .obx-sechead h2, .h2big { font-size: 17px !important; font-weight: 600 !important; letter-spacing: -.01em !important; }
+.mbox h2, .ob-card h1 { font-size: 24px !important; font-weight: 600 !important; }
+.mono, .head .mono, .card .mono, .kpi .mono, .tile .mono, .fld > label, th, .phd { font-size: 13px !important; font-weight: 400 !important; color: var(--mut) !important; letter-spacing: 0 !important; text-transform: none !important; }
+.big, .card .big, .kpi .big, .tile .big, .panel .ptitle .big { font-weight: 500 !important; letter-spacing: -.04em !important; line-height: 1 !important; color: var(--fg) !important; text-shadow: none !important; }
+.card .big, .kpi .big, .tile .big { font-size: 30px !important; }
+.card.hero .big { font-size: clamp(40px, 8vw, 56px) !important; letter-spacing: -.045em !important; }
+.note, .sub, td.name small, .empty { color: var(--mut); }
+a, .link { color: var(--fg); text-decoration-color: rgba(var(--accent-rgb),.5); }
+a:hover, .link:hover { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 3px; }
+::selection { background: rgba(var(--accent-rgb),.3); }
+
+/* ---------- backdrop: plain base + one soft accent glow at the top ---------- */
+body::before { background: radial-gradient(420px 320px at 8% -6%, rgba(var(--glow-rgb),.10), rgba(var(--glow-rgb),0) 70%), var(--bg) !important; }
+body::after { display: none !important; }
+:root[data-theme="light"] body::before { background: radial-gradient(420px 320px at 8% -6%, rgba(var(--glow-rgb),.08), rgba(var(--glow-rgb),0) 70%), var(--bg) !important; }
+
+/* ---------- surfaces: flat cards, 1px line, radius 24 (stat tiles 18) ---------- */
+.card, .panel, .tile, .kpi, .tablewrap, .mbox, .ob-card, .obx-banner, .obx-menu, .dd, .obx-inbox, .obx-review, .bm-card, .ic-pair > *, .obx-shoots {
+  background: var(--card) !important; border: 1px solid var(--line) !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; color: var(--fg); }
+.card, .panel, .tablewrap, .mbox, .ob-card, .obx-banner, .bm-card, .obx-inbox, .obx-review, .obx-shoots { border-radius: 24px !important; }
+.kpi, .tile { border-radius: 18px !important; }
+.card::before, .card::after, .panel::before, .panel::after, .tile::before, .tile::after, .kpi::before, .kpi::after, .mbox::before, .mbox::after,
+.ob-card::before, .ob-card::after, .obx-banner::before, .obx-banner::after, .dd::before, .dd::after, .bm-card::before, .bm-card::after,
+.obx-menu::before, .obx-menu::after, nav::before, nav::after { display: none !important; }
+.panel .card, .panel .kpi, .panel .tile, .panel .tablewrap, .card .tablewrap, .mbox .card, .mbox .panel, .mbox .tablewrap, .obx-inbox .card, .obx-review .card, .bm-card .card, .panel .panel {
+  background: var(--row) !important; border: 1px solid var(--line) !important; }
+.grid, .cards { gap: 16px; margin-bottom: 24px; }
+.head { margin-bottom: 24px; }
+
+/* ---------- desktop left sidebar ---------- */
+nav { background: var(--bg) !important; border: 0 !important; border-right: 1px solid var(--line) !important; border-radius: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.logo .w { font-weight: 600 !important; font-size: 20px !important; letter-spacing: .08em !important; color: var(--fg) !important; }
+.logo .m { color: var(--mut) !important; }
+nav a { color: var(--mut); font-weight: 500; border-radius: 12px; }
+nav a:hover { background: var(--chipbg); color: var(--fg); }
+nav a.on, nav a.on .nico { background: transparent; color: var(--accent) !important; }
+nav > .gl-pill, .gl-pill { background: var(--accent-soft) !important; box-shadow: none !important; border-radius: 12px; }
+nav .who { border-top: 1px solid var(--line); }
+.navbadge, .ab-dot { background: var(--accent) !important; color: var(--on-accent) !important; }
+#obx-appbar, .gl-top { background: var(--bg) !important; border-bottom: 1px solid var(--line) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; }
+
+/* ---------- buttons, chips, fields ---------- */
+.btn { background: var(--chipbg) !important; color: var(--fg) !important; box-shadow: none !important; border: 0 !important; font-weight: 500; }
+.btn:hover { background: rgba(var(--accent-rgb),.10) !important; }
+.btn.primary { background: var(--accent) !important; color: var(--on-accent) !important; box-shadow: none !important; font-weight: 600; filter: none; }
+.btn.primary:hover { filter: brightness(1.06); }
+.chip { background: var(--chipbg); color: var(--mut); box-shadow: none; font-weight: 500; }
+.chip:hover { color: var(--fg); }
+.chip.on { background: var(--accent-soft); color: var(--accent); }
+.filters.gl-slide > .chip.on, [data-theme="light"] .filters.gl-slide > .chip.on { background: transparent !important; color: var(--accent) !important; }
+input.search, select, input.f, input[type=date], textarea, .fld input, .fld select, .fld textarea, .dd .dds, .obx-form input, .obx-form select, .obx-form textarea, .bm-form .f {
+  background: var(--row) !important; border: 1px solid var(--line) !important; color: var(--fg) !important; box-shadow: none !important; border-radius: 12px; }
+select:focus, input:focus, textarea:focus, .dd .dds:focus { border-color: rgba(var(--accent-rgb),.6) !important; box-shadow: 0 0 0 3px rgba(var(--accent-rgb),.15) !important; }
+.dd .ddo.sel::after { color: var(--accent); }
+
+/* ---------- motion: spring press, cards rise in ---------- */
+.btn, .chip, nav a, .ab-btn, button.card, a.card { transition: transform .35s var(--spring), background .25s, color .25s; }
+.btn:active, .chip:active, nav a:active, .ab-btn:active, button.card:active, a.card:active { transform: scale(.96); }
+main.gl-enter > *, main > .card, main > .grid > *, main > .cards > * { animation: cm-rise .6s var(--ease-out) both; }
+main > *:nth-child(2) { animation-delay: .05s; } main > *:nth-child(3) { animation-delay: .1s; } main > *:nth-child(4) { animation-delay: .15s; }
+@keyframes cm-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .btn, .chip, nav a, .ab-btn { transition: none !important; } main > *, main .grid > *, main .cards > * { animation: none !important; } }
+
+/* ---------- tables, pills, toast ---------- */
+th { border-bottom: 1px solid var(--line) !important; }
+td { border-bottom: 1px solid var(--line) !important; }
+tr:hover td { background: var(--row); }
+#toast > *, .toast { background: var(--fg) !important; color: var(--bg) !important; border-radius: 999px !important; box-shadow: 0 10px 30px rgba(0,0,0,.3) !important; }
+
+/* ---------- phone: glass tab bar with a bubble behind the active tab ---------- */
+@media (max-width: 820px) {
+  nav { background: var(--glass) !important; -webkit-backdrop-filter: blur(24px) saturate(180%) !important; backdrop-filter: blur(24px) saturate(180%) !important;
+    border: 0 !important; border-radius: 32px !important; box-shadow: 0 10px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px var(--line) !important; }
+  :root[data-theme="light"] nav { box-shadow: 0 10px 30px rgba(0,0,0,.12), inset 0 0 0 1px var(--line) !important; }
+  nav a { border-radius: 24px !important; font-weight: 600; color: var(--mut); }
+  nav a.on, nav a.on .nico { background: transparent !important; color: var(--fg) !important; }
+  nav > .gl-pill { background: var(--chipbg) !important; border-radius: 24px !important; }
+  main { padding-left: 20px !important; padding-right: 20px !important; }
+  main h1, main .head h1 { font-size: 30px !important; font-weight: 600 !important; }
+  .card, .panel { border-radius: 24px !important; padding: 20px !important; }
+  .kpi, .tile { border-radius: 18px !important; padding: 14px !important; }
+  .card .big, .kpi .big, .tile .big { font-size: 22px !important; }
+  .card.hero .big { font-size: 46px !important; }
+  #obx-modal .mbox, #modal .mbox { background: var(--card) !important; }
+  .ab-mark { background: var(--fg) !important; color: var(--bg) !important; }
+  .ab-btn { background: var(--chipbg) !important; box-shadow: none !important; }
+  .ab-btn.on { color: var(--accent); }
+}
+
+/* ---------- accent picker (Settings > Appearance) ---------- */
+.gl-accent .chip::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; background: var(--sw); }
+.gl-accent [data-gl-accent="pink"] { --sw: #E5627E; } .gl-accent [data-gl-accent="warm"] { --sw: #F08BA0; }
+.gl-accent [data-gl-accent="orange"] { --sw: #E8875A; } .gl-accent [data-gl-accent="bone"] { --sw: #ECEAE6; box-shadow: inset 0 0 0 1px var(--line); }
+.gl-accent [data-gl-accent="mint"] { --sw: #7EE0C3; }
