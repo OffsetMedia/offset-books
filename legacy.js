@@ -467,6 +467,7 @@ function vSettings(){
   var u=(DATA.users||[]).map(function(x){return '<tr><td>'+esc(x.email)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.role)+'</td></tr>';}).join('');
   return '<div class="head"><div><span class="mono">Admin</span><h1>Settings</h1></div></div>'+
    '<div class="sec"><h3>Appearance</h3><div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><span class="note">Theme for this device</span>'+OBX.themeSeg()+'</div></div>'+
+   (function(){var off=String(DATA.settings.auto_file_off||DATA.settings.claude_off||'').toLowerCase()==='yes';return '<div class="sec"><h3>Automatic sorting</h3><div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap"><span><b>'+(off?'Paused':'On')+'</b><span class="note" style="display:block">'+(off?'Bank lines wait for you. Nothing is filed by rules or sorted by Claude.':'Routine bank lines file themselves and Claude suggests the rest. Nothing posts without your approval.')+'</span></span><button class="btn'+(off?' primary':'')+'" data-act="set-pause" data-on="'+(off?'0':'1')+'" style="min-height:44px">'+(off?'Turn back on':'Pause')+'</button></div></div>';})()+
    '<div class="sec"><h3>Accountant mirror</h3>'+(mirrorLine()||'<p class="note">Not available.</p>')+'</div>'+
    '<div class="sec"><h3>Users</h3><div class="tablewrap"><table class="fit"><thead><tr><th>Email</th><th>Name</th><th>Role</th></tr></thead><tbody>'+u+'</tbody></table></div></div>'+
    '<div class="sec"><h3>Settings</h3><div class="tablewrap"><table class="fit kv"><tbody>'+s+'</tbody></table></div></div>'+
@@ -530,7 +531,7 @@ function setupWarnings(){
 
 /* ----- list ----- */
 function vDocs(){
-  var isQ=state.dtab==='quote', list=(isQ?DATA.quotes:DATA.invoices)||[], admin=ROLE==='admin';
+  var isQ=state.dtab==='quote', list=(isQ?DATA.quotes:DATA.invoices)||[], admin=ROLE==='admin'||ROLE==='viewer';
   var filters=isQ?['All','Draft','Sent','Approved','Invoiced','Declined']:['All','Draft','Sent','Part paid','Overdue','Paid'];
   if(filters.indexOf(state.dfilter)<0) state.dfilter='All';
   var q=state.dsearch.toLowerCase(), cards='';
@@ -592,6 +593,10 @@ function vDoc(){
       else if(d.status==='approved') acts=b('Create invoice','convert',true)+b('Declined','decline')+b('Send again…','send');
       else if(d.status==='declined') acts=b('Reopen as draft','reopen');
     }
+  }
+  else if(ROLE==='viewer'){
+    if(d.status==='draft') acts=b('Edit','edit',true)+b('Make PDF','pdf');
+    else if(!isInv&&d.status==='approved') acts=b('Create invoice','convert',true);
   }
   if(d.pdf_url) acts+='<a class="btn" href="'+esc(d.pdf_url)+'" target="_blank" rel="noopener">Open PDF</a>';
   var lrows=lines.map(function(l){
@@ -924,7 +929,8 @@ function doAct(act,el){
           ok:'Approve',okAct:'m-q-approve'});
       } else openEntryForm({mode:'approve',item:ai});
       break;
-    case 'm-q-approve': call('approveItem',[state.qid,{}],function(){closeModal();reloadData(function(){go('entries');});},'Approved'); break;
+    case 'm-q-approve': call('approveItem',[state.qid,{}],function(){closeModal();go(state.view);},'Approved'); break;
+    case 'set-pause': (function(on){window.OBAPI('obwSetPause',[on]).then(function(){DATA.settings.auto_file_off=on?'yes':'no';DATA.settings.claude_off=on?'yes':'no';toast(on?'Auto-filing and Claude sorting paused':'Auto-filing and Claude sorting back on',true);go('settings');},function(e){toast((e&&e.message)||String(e));});})(attr('data-on')==='1'); break;
     case 'q-bulk': approveBulk(); break;
     case 'bk-reload': state.bank=null; go('bank'); break;
     case 'bk-clear': state.stm=null; state.sort=null; go('bank'); break;

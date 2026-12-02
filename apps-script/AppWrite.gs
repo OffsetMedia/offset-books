@@ -43,7 +43,8 @@ var OBW_ACTIONS = {
   obwBankUndo: obwBankUndo_,
   obwInvEdit: obwInvEdit_,
   obwInvDelete: obwInvDelete_,
-  obwClientSave: obwClientSave_
+  obwClientSave: obwClientSave_,
+  obwSetPause: obwSetPause_
 };
 
 // Fields the app may write. Anything else in a request is ignored.
@@ -1449,8 +1450,19 @@ function obwRefParse_(text, projects, payees, alias) {
 }
 
 /** Files up to 25 lines that need no decision. The screen calls it again until nothing is left. Every one can be undone. */
+/** Settings switch: pause (args[0] true) or resume auto-filing and Claude sorting. */
+function obwSetPause_(user, args) {
+  obwRequireAdmin_(user);
+  var on = !!(args && args[0]);
+  setSetting_('auto_file_off', on ? 'yes' : 'no');
+  setSetting_('claude_off', on ? 'yes' : 'no');
+  obwAudit_(user, 'Settings', 'auto_file_off', 'value', on ? 'no' : 'yes', on ? 'yes' : 'no', on ? 'Paused auto-filing and Claude sorting' : 'Resumed auto-filing and Claude sorting');
+  return { paused: on };
+}
+
 function obwBankAuto_(user, args) {
   obwRequireAdmin_(user);
+  if (String(obwSettings_().auto_file_off || '').toLowerCase() === 'yes') return { done: 0, remaining: 0, failed: [], paused: true };
   obwEnsureRules_();
   var started = Date.now(), r = obwBankCompute_(), todo = r.items.filter(function (it) { return it.auto; }), done = [], failed = [];
   var et = obwTable_('Entries'), byId = {}; et.rows.forEach(function (e) { byId[String(e.id)] = e; });

@@ -417,6 +417,12 @@ function setupSession3() {
   Logger.log('Session 3 ready.');
 }
 
+/** Admin, or the viewer (Ahron) for drafting quotes and invoices only. */
+function docUser_() {
+  var u = currentUser_();
+  if (!u || (u.role !== 'admin' && u.role !== 'viewer')) throw new Error('Not allowed.');
+  return u;
+}
 function admin_() {
   var u = currentUser_();
   if (!u || u.role !== 'admin') throw new Error('Only the admin can do this.');
@@ -520,10 +526,11 @@ function withLock_(fn) {
 /* ---------- save / delete ---------- */
 
 function saveInvoice(o) {
-  var u = admin_(), out;
+  var u = docUser_(), out;
   withLock_(function () {
     ensureSchema_();
     var st = settings_(), ex = o.number ? findRow_('Invoices', 'number', o.number) : null;
+    if (ex && ex.status !== 'draft' && u.role !== 'admin') throw new Error('Only Joshua can change an invoice after it is sent.');
     if (ex && ex.status !== 'draft') {
       var p = { number: ex.number, due: o.due || ex.due, notes: o.notes == null ? ex.notes : o.notes, to_email: o.to_email == null ? ex.to_email : o.to_email, subject: o.subject == null ? ex.subject : o.subject };
       out = { invoice: upsert_(u, 'Invoices', 'number', p, 'Edited after sending') };
@@ -553,7 +560,7 @@ function saveInvoice(o) {
 }
 
 function saveQuote(o) {
-  var u = admin_(), out;
+  var u = docUser_(), out;
   withLock_(function () {
     ensureSchema_();
     var st = settings_(), ex = o.number ? findRow_('Quotes', 'number', o.number) : null;
@@ -618,7 +625,7 @@ function quoteAction(number, action) {
 }
 
 function convertQuote(number) {
-  var u = admin_(), out;
+  var u = docUser_(), out;
   withLock_(function () {
     ensureSchema_();
     var q = findRow_('Quotes', 'number', number), st = settings_();
@@ -1035,7 +1042,7 @@ function makePdf_(type, d) {
 }
 
 function previewPdf(type, number) {
-  var u = admin_(), out;
+  var u = docUser_(), out;
   withLock_(function () {
     var tab = type === 'quote' ? 'Quotes' : 'Invoices', d = findRow_(tab, 'number', number);
     if (!d) throw new Error('Not found.');

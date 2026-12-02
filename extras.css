@@ -481,3 +481,19 @@ body.obx-noscroll { overflow: hidden; }
 .bm-form .f { width: 100%; font: inherit; font-size: 15px; color: var(--bone); background: var(--void); border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px; min-height: 44px; box-sizing: border-box; }
 [data-theme="light"] .bm-form .f { background: #fff; color: #15122A; }
 .bm-form .f:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 1px; }
+
+/* iPad and small laptops (821–1180 px): narrower sidebar, nothing clipped, 44 px touch targets */
+@media (min-width: 821px) and (max-width: 1180px) {
+  nav { width: 184px; padding: 18px 10px; }
+  main, #main, .main { min-width: 0; }
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  .grid.g3, .grid.g4, .g5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .head { flex-wrap: wrap; gap: 12px; }
+  .btnrow { flex-wrap: wrap; }
+  input.search { min-width: 0; width: 100%; }
+  .ic-pair { grid-template-columns: minmax(0, 1fr); }
+  .ic-vs { justify-self: center; }
+}
+@media (hover: none) and (min-width: 821px) {
+  .btn, .chip, nav a, button { min-height: 44px; }
+}
