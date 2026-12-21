@@ -844,6 +844,7 @@ function modalBody(m){
       (payLines(m.balance).length?'<div class="fld"><label for="m-match">Match to a bank payment</label><select class="f" id="m-match" data-m="match"><option value="">No, enter the payment by hand</option>'+
         payLines(m.balance).map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===m.match?' selected':'')+'>'+esc(String(a.date||'').slice(0,10)+' · LKR '+fmt2(Math.abs(num(a.amount)))+' · '+String(a.description||a.suggestion||a.payee||'').slice(0,50))+'</option>';}).join('')+
         '</select><div class="note">Bank lines Claude read that are not sorted yet. Picking one marks the invoice paid and files that bank line, so it is not counted twice.</div></div>':'')+
+      payMatchSplit(m)+
       (m.match?'':'<div class="frow"><div class="fld"><label for="m-date">Date received</label><input class="f" type="date" id="m-date" data-m="date" value="'+esc(m.date)+'"></div>'+
       '<div class="fld"><label for="m-amount">Amount (LKR)</label><input class="f" inputmode="decimal" id="m-amount" data-m="amount" value="'+esc(m.amount)+'"></div></div>'+
       '<div class="fld"><label for="m-method">How it was paid</label><select class="f" id="m-method" data-m="method">'+methods.map(function(z){return '<option'+(z===m.method?' selected':'')+'>'+esc(z)+'</option>';}).join('')+'</select></div>'+
@@ -911,7 +912,12 @@ function doAct(act,el){
       openModal({kind:'pay',no:no,balance:invBal(d),date:TODAY,amount:String(invBal(d)),method:'Bank transfer'}); break;
     case 'm-pay':
       var p=state.modal, amt=pnum(p.amount);
-      if(p.match){call('obwBankApply',[p.match,{mode:'invoice',ref:p.no}],function(){closeModal();if(window.reloadData) reloadData(function(){go('doc');}); else go('doc');},'Payment matched to the bank line');break;}
+      if(p.match){var bl=payMatchLine(p), bank=bl?Math.abs(num(bl.amount)):0;
+        if(bank>p.balance+0.005){var parts=payParts(p),tot=parts.reduce(function(t,x){return t+(x.amount||0);},0);
+          if(Math.abs(tot-bank)>0.005){toast('The split must add up to LKR '+fmt2(bank)+'.');return;}
+          if(parts.length<2){toast('Add the other invoice amounts to split this payment.');return;}
+          call('obwBankApply',[p.match,{mode:'invoices',parts:parts}],function(){closeModal();if(window.reloadData) reloadData(function(){go('doc');}); else go('doc');},'Payment split across '+parts.length+' invoices');break;}
+        call('obwBankApply',[p.match,{mode:'invoice',ref:p.no}],function(){closeModal();if(window.reloadData) reloadData(function(){go('doc');}); else go('doc');},'Payment matched to the bank line');break;}
       if(!(amt>0)){toast('Enter the amount received.');return;}
       if(amt>p.balance+0.005){toast('That is more than the balance of '+fmt2(p.balance)+'.');return;}
       if(!p.date){toast('Choose the date received.');return;}
@@ -981,8 +987,23 @@ function doAct(act,el){
 }
 
 /* ---------- entries and approval queue ---------- */
-/* money in from the bank that has not been sorted yet, small enough to fit this invoice's balance */
-function payLines(bal){return (DATA.approvals||[]).filter(function(a){return a.status==='pending'&&a.bank_line&&a.kind!=='cost'&&Math.abs(num(a.amount))<=bal+0.005;}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});}
+/* a bank payment bigger than this invoice: split it across this and the client's other open invoices */
+function payMatchLine(m){return m.match?(DATA.approvals||[]).filter(function(a){return a.id===m.match;})[0]:null;}
+function payOthers(m){var d=(DATA.invoices||[]).filter(function(i){return i.number===m.no;})[0]||{};
+  return (DATA.invoices||[]).filter(function(i){return i.number!==m.no&&i.client===d.client&&['draft','paid','void','cancelled'].indexOf(i.status)<0&&!invLegacy(i)&&invBal(i)>0.005;});}
+function payParts(m){var parts=[{ref:m.no,amount:pnum(m.sp_self==null?String(m.balance):m.sp_self)}];
+  payOthers(m).forEach(function(i){var v=pnum(m['sp_'+i.number]||'');if(v>0) parts.push({ref:i.number,amount:v});});return parts;}
+function payMatchSplit(m){
+  var a=payMatchLine(m); if(!a) return '';
+  var bank=Math.abs(num(a.amount)); if(bank<=m.balance+0.005) return '';
+  var others=payOthers(m), tot=payParts(m).reduce(function(t,x){return t+(x.amount||0);},0), gap=Math.round((bank-tot)*100)/100;
+  return '<div class="fld"><label>Split LKR '+fmt2(bank)+' across invoices</label>'+
+    '<div class="frow"><div class="fld"><label for="m-sp-self">'+esc(m.no)+' (balance '+fmt2(m.balance)+')</label><input class="f" inputmode="decimal" id="m-sp-self" data-m="sp_self" value="'+esc(m.sp_self==null?String(m.balance):m.sp_self)+'"></div></div>'+
+    (others.length?others.map(function(i){return '<div class="frow"><div class="fld"><label for="m-sp-'+esc(i.number)+'">'+esc(i.number+' · '+(i.subject||'')+' (balance '+fmt2(invBal(i))+')')+'</label><input class="f" inputmode="decimal" id="m-sp-'+esc(i.number)+'" data-m="sp_'+esc(i.number)+'" value="'+esc(m['sp_'+i.number]||'')+'" placeholder="0"></div></div>';}).join(''):'<div class="note">This client has no other open invoices to split it with.</div>')+
+    '<div class="note" id="m-sp-gap">'+(Math.abs(gap)<0.005?'Adds up to the bank payment.':(gap>0?'LKR '+fmt2(gap)+' still to split.':'LKR '+fmt2(-gap)+' too much.'))+'</div></div>';
+}
+/* money in from the bank that has not been sorted yet (bigger amounts can be split across invoices) */
+function payLines(bal){return (DATA.approvals||[]).filter(function(a){return a.status==='pending'&&a.bank_line&&a.kind!=='cost';}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});}
 function pendingItems(){return (DATA.approvals||[]).filter(function(a){return a.status==='pending'&&a.source!=='bill_upload';});}
 function docTag(e,di){
   di=di||docInfo(e);
@@ -2088,7 +2109,7 @@ document.addEventListener('change',function(e){
     return;
   }
   if(ga('data-f')&&t.tagName==='SELECT'){ if(ga('data-f')==='label'){state.ed.label=t.value;} else edSelect(t); return; }
-  if(ga('data-m')){ modalInput(t); if((/^p\d_amount$/.test(ga('data-m'))&&state.modal&&state.modal.kind==='acct')||(ga('data-m')==='p_client'&&state.modal&&state.modal.kind==='proj')||(ga('data-m')==='match'&&state.modal&&state.modal.kind==='pay')) renderModal(); return; }
+  if(ga('data-m')){ modalInput(t); if((/^p\d_amount$/.test(ga('data-m'))&&state.modal&&state.modal.kind==='acct')||(ga('data-m')==='p_client'&&state.modal&&state.modal.kind==='proj')||(/^(match|sp_)/.test(ga('data-m'))&&state.modal&&state.modal.kind==='pay')) renderModal(); return; }
   if(e.target.id==='pstatus'){
     var id=e.target.getAttribute('data-pid'), val=e.target.value;
     var p=DATA.projects.filter(function(x){return x.id===id;})[0], old=p.status;

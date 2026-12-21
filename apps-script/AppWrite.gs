@@ -1672,6 +1672,22 @@ function obwBankApply_(user, args) {
     if (typeof recordPayment !== 'function') throw obwErr_('The invoice payment code (Code.gs) was not found in this project.');
     result.payment = obwAsUser_(user, function () { return recordPayment(inv.number, { amount: amt, date: date, method: method }); });
     ref = inv.number;
+  } else if (mode === 'invoices') {
+    /* one bank payment split across several invoices (e.g. a client paying two shoots in one transfer). Must add up to the bank amount. */
+    var parts = (c.parts || []).map(function (x) { return { ref: String(x.ref || ''), amount: Math.round(obwNum_(x.amount) * 100) / 100 }; }).filter(function (x) { return x.ref && x.amount > 0; });
+    if (parts.length < 2) throw obwErr_('Choose at least two invoices to split this payment across.');
+    var tot = parts.reduce(function (t, x) { return t + x.amount; }, 0);
+    if (Math.abs(tot - amt) > 0.005) throw obwErr_('The split adds up to LKR ' + obwMoney_(tot) + ', but the bank payment is LKR ' + obwMoney_(amt) + '.');
+    var all = obwTryTable_('Invoices');
+    parts.forEach(function (x) {
+      var iv = all.filter(function (i) { return String(i.number) === x.ref; })[0];
+      if (!iv) throw obwErr_('Invoice ' + x.ref + ' was not found.');
+      if (iv.status === 'draft' || iv.status === 'paid' || iv.status === 'void') throw obwErr_(x.ref + ' is ' + iv.status + '.');
+      if (x.amount > obwInvBal_(iv) + 0.005) throw obwErr_('LKR ' + obwMoney_(x.amount) + ' is more than the balance of ' + x.ref + ' (LKR ' + obwMoney_(obwInvBal_(iv)) + ').');
+    });
+    if (typeof recordPayment !== 'function') throw obwErr_('The invoice payment code (Code.gs) was not found in this project.');
+    result.payments = parts.map(function (x) { return obwAsUser_(user, function () { return recordPayment(x.ref, { amount: x.amount, date: date, method: method }); }); });
+    ref = parts.map(function (x) { return x.ref; }).join(',');
   } else if (mode === 'entry' || mode === 'group') {
     var ids = String(c.ref || '').split(',').map(function (s) { return s.trim(); }).filter(String);
     if (!ids.length) throw obwErr_('Choose which cost this payment settles.');
@@ -1730,8 +1746,8 @@ function obwBankApply_(user, args) {
     var cur = t.rows.filter(function (r) { return String(r.id) === id; })[0];
     if (cur && cur.status === 'pending') {
       var patchA = { status: 'approved', decided_by: user.email, decided_at: obwNow_(), entry_id: ref };
-      if (mode === 'invoice') { patchA.kind = 'payment'; patchA.doc_number = ref; }
-      if (c.project != null && t.headers.indexOf('project') !== -1 && mode !== 'invoice') patchA.project = String(c.project || '');
+      if (mode === 'invoice' || mode === 'invoices') { patchA.kind = 'payment'; patchA.doc_number = ref; }
+      if (c.project != null && t.headers.indexOf('project') !== -1 && mode !== 'invoice' && mode !== 'invoices') patchA.project = String(c.project || '');
       obwWriteCells_(t, cur._row, patchA, Object.keys(patchA));
       obwAudit_(user, 'Approvals', id, 'status', 'pending', 'approved', 'Bank match: ' + mode + ' ' + ref);
     }
