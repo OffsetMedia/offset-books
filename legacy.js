@@ -841,10 +841,13 @@ function modalBody(m){
     var methods=String(DATA.settings.payment_methods||'Bank transfer|Cash').split('|').filter(function(z){return z&&z!=='Not paid yet'&&z!=='Debit card';});
     x='<h2>Record payment · '+esc(m.no)+'</h2>'+
       '<div class="note">Balance on this invoice: <b class="num">LKR '+fmt2(m.balance)+'</b></div>'+
-      '<div class="frow"><div class="fld"><label for="m-date">Date received</label><input class="f" type="date" id="m-date" data-m="date" value="'+esc(m.date)+'"></div>'+
+      (payLines(m.balance).length?'<div class="fld"><label for="m-match">Match to a bank payment</label><select class="f" id="m-match" data-m="match"><option value="">No, enter the payment by hand</option>'+
+        payLines(m.balance).map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===m.match?' selected':'')+'>'+esc(String(a.date||'').slice(0,10)+' · LKR '+fmt2(Math.abs(num(a.amount)))+' · '+String(a.description||a.suggestion||a.payee||'').slice(0,50))+'</option>';}).join('')+
+        '</select><div class="note">Bank lines Claude read that are not sorted yet. Picking one marks the invoice paid and files that bank line, so it is not counted twice.</div></div>':'')+
+      (m.match?'':'<div class="frow"><div class="fld"><label for="m-date">Date received</label><input class="f" type="date" id="m-date" data-m="date" value="'+esc(m.date)+'"></div>'+
       '<div class="fld"><label for="m-amount">Amount (LKR)</label><input class="f" inputmode="decimal" id="m-amount" data-m="amount" value="'+esc(m.amount)+'"></div></div>'+
       '<div class="fld"><label for="m-method">How it was paid</label><select class="f" id="m-method" data-m="method">'+methods.map(function(z){return '<option'+(z===m.method?' selected':'')+'>'+esc(z)+'</option>';}).join('')+'</select></div>'+
-      '<div class="note">Paying less than the balance marks the invoice as part paid.</div>'+
+      '<div class="note">Paying less than the balance marks the invoice as part paid.</div>')+
       '<div class="btnrow"><button class="btn primary" data-act="m-pay">Record payment</button><button class="btn" data-act="m-close">Cancel</button></div>';
   } else if(m.kind==='entry'){
     x=entryBody(m);
@@ -908,6 +911,7 @@ function doAct(act,el){
       openModal({kind:'pay',no:no,balance:invBal(d),date:TODAY,amount:String(invBal(d)),method:'Bank transfer'}); break;
     case 'm-pay':
       var p=state.modal, amt=pnum(p.amount);
+      if(p.match){call('obwBankApply',[p.match,{mode:'invoice',ref:p.no}],function(){closeModal();if(window.reloadData) reloadData(function(){go('doc');}); else go('doc');},'Payment matched to the bank line');break;}
       if(!(amt>0)){toast('Enter the amount received.');return;}
       if(amt>p.balance+0.005){toast('That is more than the balance of '+fmt2(p.balance)+'.');return;}
       if(!p.date){toast('Choose the date received.');return;}
@@ -977,6 +981,8 @@ function doAct(act,el){
 }
 
 /* ---------- entries and approval queue ---------- */
+/* money in from the bank that has not been sorted yet, small enough to fit this invoice's balance */
+function payLines(bal){return (DATA.approvals||[]).filter(function(a){return a.status==='pending'&&a.bank_line&&a.kind!=='cost'&&Math.abs(num(a.amount))<=bal+0.005;}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});}
 function pendingItems(){return (DATA.approvals||[]).filter(function(a){return a.status==='pending'&&a.source!=='bill_upload';});}
 function docTag(e,di){
   di=di||docInfo(e);
@@ -2082,7 +2088,7 @@ document.addEventListener('change',function(e){
     return;
   }
   if(ga('data-f')&&t.tagName==='SELECT'){ if(ga('data-f')==='label'){state.ed.label=t.value;} else edSelect(t); return; }
-  if(ga('data-m')){ modalInput(t); if((/^p\d_amount$/.test(ga('data-m'))&&state.modal&&state.modal.kind==='acct')||(ga('data-m')==='p_client'&&state.modal&&state.modal.kind==='proj')) renderModal(); return; }
+  if(ga('data-m')){ modalInput(t); if((/^p\d_amount$/.test(ga('data-m'))&&state.modal&&state.modal.kind==='acct')||(ga('data-m')==='p_client'&&state.modal&&state.modal.kind==='proj')||(ga('data-m')==='match'&&state.modal&&state.modal.kind==='pay')) renderModal(); return; }
   if(e.target.id==='pstatus'){
     var id=e.target.getAttribute('data-pid'), val=e.target.value;
     var p=DATA.projects.filter(function(x){return x.id===id;})[0], old=p.status;
