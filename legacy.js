@@ -352,7 +352,21 @@ function vProject(){
       else {tag='Unpaid';kind='warn';}
       var left=num(e.amount)-pd, has=!!inv[no];
       return '<div class="lrow"'+(has?' data-doc="invoice|'+esc(no)+'" style="cursor:pointer" tabindex="0"':'')+'><span class="l"><span style="font:500 12px \'JetBrains Mono\',monospace;'+(has?'color:var(--link)':'')+'">'+esc(no||'-')+'</span><span style="color:var(--muted)">'+esc(e.cost_type||'')+'</span></span><span class="r"><strong class="num">'+fmt(e.amount)+'</strong>'+(pd>0&&left>0.005?'<span class="note">'+fmt(left)+' left</span>':'')+'<span class="tag '+kind+'">'+esc(tag)+'</span></span></div>';
-    }).join('')||'<div class="note">No invoices yet.</div>';
+    }).join('');
+  /* invoices with no income line yet (books are cash basis, so unpaid invoices have no entry): list them from the Invoices tab */
+  var seenNo={}; DATA.entries.forEach(function(e){if(e.kind==='income'&&e.project===state.pid){var n=invNo(e);if(n) seenNo[n]=1;}});
+  irows+=(DATA.invoices||[]).filter(function(i){return i.project===state.pid&&!seenNo[i.number]&&['draft','void','cancelled'].indexOf(i.status)<0;})
+    .sort(function(a,b){return String(b.date).localeCompare(String(a.date));}).map(function(i){
+      var st=invStatus(i), bal=invBal(i), due=String(i.due||'').slice(0,10), tag,kind;
+      if(st==='paid'){tag='Paid';kind='good';}
+      else if(st==='overdue'){var d=daysFrom(due,TODAY);tag=d+(d===1?' day late':' days late');kind='late';}
+      else if(invPaid(i)>0){tag='Part paid';kind='warn';}
+      else if(due===TODAY){tag='Due today';kind='warn';}
+      else if(due){tag='Due '+dshort(due);kind='info';}
+      else {tag='Unpaid';kind='warn';}
+      return '<div class="lrow" data-doc="invoice|'+esc(i.number)+'" style="cursor:pointer" tabindex="0"><span class="l"><span style="font:500 12px \'JetBrains Mono\',monospace;color:var(--link)">'+esc(i.number)+'</span><span style="color:var(--muted)">'+esc(i.subject||i.label||'')+'</span></span><span class="r"><strong class="num">'+fmt(invDue(i))+'</strong>'+(st!=='paid'&&bal>0.005&&bal<invDue(i)-0.005?'<span class="note">'+fmt(bal)+' left</span>':'')+'<span class="tag '+kind+'">'+esc(tag)+'</span></span></div>';
+    }).join('');
+  irows=irows||'<div class="note">No invoices yet.</div>';
 
   /* costs */
   var costs=DATA.entries.filter(function(e){return e.kind==='cost'&&e.project===state.pid;})
