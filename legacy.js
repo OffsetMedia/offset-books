@@ -770,6 +770,8 @@ function edSave(){
   var t=edTotals();
   if(!ed.locked&&t.total<=0){toast('The total must be more than zero.');return;}
   if(ed.type==='invoice'&&(t.adv<0||t.adv>t.total)){toast('The advance cannot be more than the total.');return;}
+  if(ed.type==='invoice'&&!ed.project&&!ed.noProjOk&&DATA.projects.some(function(x){return x.client===client&&['Closed','Cancelled'].indexOf(x.status)<0;})){
+    ed.noProjOk=true; toast('This invoice has no project, so it will not count on any project page. Choose the project, or press Save again to keep it as a one-off.'); return; }
   var isInv=ed.type==='invoice', payload={number:ed.number,client:client,project:ed.project,date:ed.date,notes:ed.notes,subject:ed.subject,to_email:ed.to_email,lines:lines};
   if(isInv){payload.due=ed.due;payload.label=ed.label;payload.advance_applied=t.adv;payload.quote_no=ed.quote_no;} else payload.valid_until=ed.valid_until;
   if(isInv&&ed.sent){
@@ -801,7 +803,9 @@ function lineInput(t){
 }
 function edSelect(t){
   var ed=state.ed; if(!ed) return; var f=t.getAttribute('data-f'); ed[f]=t.value;
-  if(f==='client'){ ed.project=''; if(t.value&&t.value!=='__new'){var c=clientRow(t.value); ed.to_email=c&&c.email?c.email:'';} go('edit'); }
+  if(f==='client'){ var keep=DATA.projects.filter(function(x){return x.id===ed.project&&x.client===t.value;})[0];
+    if(!keep){ var open=DATA.projects.filter(function(x){return x.client===t.value&&['Closed','Cancelled'].indexOf(x.status)<0;}); ed.project=open.length===1?open[0].id:''; }
+    if(t.value&&t.value!=='__new'){var c=clientRow(t.value); ed.to_email=c&&c.email?c.email:'';} go('edit'); }
   else if(f==='project'){ if(ed.project){var p=DATA.projects.filter(function(x){return x.id===ed.project;})[0]; if(p&&!ed.client) ed.client=p.client;} go('edit'); }
 }
 

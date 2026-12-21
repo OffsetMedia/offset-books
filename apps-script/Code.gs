@@ -1064,8 +1064,9 @@ function nextEntryId_(entries) {
 function invEntries_(number) {
   return read_('Entries').filter(function (e) {
     if (e.kind !== 'income') return false;
-    var m = /(NOINV-[\w-]+|INV-\d+)/.exec(String(e.description || ''));
-    return m && m[1] === number;
+    /* the number can sit in the description (lines the app made) or in doc_number (lines from the bank rebuild), e.g. "INV-26052056;INV-26052027" */
+    var refs = (String(e.description || '') + ' ' + String(e.doc_number || '')).match(/NOINV-[\w-]+|INV-\d+/g) || [];
+    return refs.indexOf(number) !== -1;
   });
 }
 function createIncomeEntry_(u, inv, pdfUrl) {
@@ -1080,6 +1081,7 @@ function createIncomeEntry_(u, inv, pdfUrl) {
     doc_url: pdfUrl || '', doc_status: 'invoice', bank_line_id: '', created_by: u.email, created_at: now_(), notes: ''
   }, 'Income from ' + inv.number);
 }
+function invLegacyGs_(i) { var n = String(i.notes || ''); return /imported from zoho/i.test(n) && /before the app/i.test(n); }
 /** Spreads the total paid on an invoice over its income entries, in order. */
 function allocatePaid_(u, inv, paidTotal, lastDate, method) {
   var ents = invEntries_(inv.number).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)); });
@@ -1362,6 +1364,8 @@ function recordPayment(number, p) {
     var sd = parseJson_(inv.status_dates, {});
     if (full) sd.paid = date;
     var saved = upsert_(u, 'Invoices', 'number', { number: number, payments: JSON.stringify(pays), paid_amount: total, status: full ? 'paid' : 'part paid', status_dates: JSON.stringify(sd) }, 'Payment ' + money_(amt));
+    /* an invoice with no income line yet (sent before lines were made, or cash-basis rebuild): add one first, so the money reaches the books */
+    if (!invEntries_(number).length && !invLegacyGs_(saved)) createIncomeEntry_(u, saved, saved.pdf_url);
     out = { invoice: saved, entries: allocatePaid_(u, saved, total, date, p.method) };
   });
   afterWrite_();
