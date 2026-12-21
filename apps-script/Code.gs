@@ -1064,9 +1064,9 @@ function nextEntryId_(entries) {
 function invEntries_(number) {
   return read_('Entries').filter(function (e) {
     if (e.kind !== 'income') return false;
-    /* the number can sit in the description (lines the app made) or in doc_number (lines from the bank rebuild), e.g. "INV-26052056;INV-26052027" */
-    var refs = (String(e.description || '') + ' ' + String(e.doc_number || '')).match(/NOINV-[\w-]+|INV-\d+/g) || [];
-    return refs.indexOf(number) !== -1;
+    /* only lines the app made for this invoice (number in the description). Rebuild lines carry notes in doc_number that can be wrong, so they are not used to settle payments. */
+    var m = /(NOINV-[\w-]+|INV-\d+)/.exec(String(e.description || ''));
+    return m && m[1] === number;
   });
 }
 function createIncomeEntry_(u, inv, pdfUrl) {
