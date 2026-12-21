@@ -913,6 +913,12 @@
     var sel = bmSel(it), f = bmFields(it);
     if (bm.open[it.id] && (sel.mode === 'invoice' || sel.mode === 'entry' || sel.mode === 'group')) { /* correcting a match: use the form */ sel = { mode: it.direction === 'credit' ? 'income' : 'new' }; }
     if ((sel.mode === 'new' || sel.mode === 'income') && f.invoice) return { mode: 'invoice', ref: f.invoice };
+    /* money in that names an open invoice (in the description or bank text) pays that invoice, so the invoice itself is marked paid */
+    if (sel.mode === 'income' || (sel.mode === 'new' && it.direction === 'credit')) {
+      var hit = (String(f.description || '') + ' ' + String(it.text || it.description || '')).match(/INV-\d+/g) || [];
+      var open = bmOpenInvoices('').filter(function (i) { return hit.indexOf(i.number) !== -1; });
+      if (open.length === 1) return { mode: 'invoice', ref: open[0].number };
+    }
     if (sel.mode === 'new' || sel.mode === 'income') return { mode: sel.mode, client: f.client, project: f.project, shoot: f.shoot, payee: f.payee, cost_type: f.cost_type, description: f.description };
     return { mode: sel.mode, ref: sel.ref };
   }
