@@ -1740,6 +1740,17 @@ function obwBankApply_(user, args) {
     ref = result.entry.id;
   } else throw obwErr_('Unknown choice.');
 
+  /* invoice payments: write the bank line onto the invoice's income lines, so they show as linked */
+  if (mode === 'invoice' || mode === 'invoices') {
+    try {
+      var nos = ref.split(','), lt2 = obwTable_('Entries'); obwEnsureCols_(lt2, OBW_EXTRA_ENTRY_COLS);
+      lt2.rows.forEach(function (r) {
+        var m2 = /(INV-\d+)/.exec(String(r.description || ''));
+        if (r.kind === 'income' && m2 && nos.indexOf(m2[1]) !== -1 && !r.bank_line_id) obwWriteCells_(lt2, r._row, { bank_line_id: a.bank_line }, ['bank_line_id']);
+      });
+    } catch (x) { /* the payment is already saved; the link is only a convenience */ }
+  }
+
   var lock2 = obwLock_();
   try {
     t = obwTable_('Approvals');
