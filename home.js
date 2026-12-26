@@ -19,14 +19,15 @@
     return pendingItems().filter(function (a) { return !hm.gone[a.id]; }).slice(0, 5);
   }
   function itemHtml(a) {
+    var pt = payTarget(a), pi = pt || (a.kind === 'payment' && (DATA.invoices || []).filter(function (i) { return i.number === a.doc_number; })[0]) || null;
     var title = a.payee || (a.kind === 'payment' ? 'Payment ' + (a.doc_number || '') : 'Bank line');
-    var sub = a.kind === 'payment' ? 'Link to ' + (a.doc_number || 'invoice') + '?' : (a.cost_type || a.kind || '') + (a.project ? ' · ' + a.project : '') + (a.date ? ' · ' + dshort(a.date) : '');
+    var sub = pi || a.kind === 'payment' ? 'Pays ' + (pi ? invLabel(pi) : a.doc_number || 'an invoice') + '?' : (a.cost_type || a.kind || '') + (a.project ? ' · ' + (projName(a.project) || 'Unknown project') : '') + (a.date ? ' · ' + dshort(a.date) : '');
     var amt = num(a.amount || a.adjust_amount), sign = (a.kind === 'income' || a.kind === 'payment') ? '+' : '−';
     var one = bulkOk(a);
     return '<div class="hm-item" data-hm-id="' + esc(a.id) + '"><div class="hm-it"><b>' + esc(title) + '</b><small>' + esc(sub) + '</small></div>' +
       '<span class="hm-amt num">' + (amt ? sign + fmt(amt) : '') + '</span>' +
       (one ? '<button class="btn primary hm-file" type="button" data-hm-file="' + esc(a.id) + '">File</button>'
-           : '<button class="btn hm-file" type="button" data-act="q-review" data-id="' + esc(a.id) + '">Review</button>') + '</div>';
+           : '<button class="btn hm-file" type="button" data-act="q-review" data-id="' + esc(a.id) + '">' + (pt ? 'Match' : 'Review') + '</button>') + '</div>';
   }
   function filedCount() {
     return (DATA.approvals || []).filter(function (a) { return a.status === 'approved' && (a.source === 'rule' || a.source === 'ai'); }).length;

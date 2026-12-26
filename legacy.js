@@ -843,7 +843,7 @@ function modalBody(m){
       '<div class="btnrow"><button class="btn primary" data-act="m-send">Send email</button>'+(d&&d.status==='draft'?'<button class="btn" data-act="m-marksent">Mark as sent only</button>':'')+'<button class="btn" data-act="m-close">Cancel</button></div>';
   } else if(m.kind==='pay'){
     var methods=String(DATA.settings.payment_methods||'Bank transfer|Cash').split('|').filter(function(z){return z&&z!=='Not paid yet'&&z!=='Debit card';});
-    x='<h2>Record payment · '+esc(m.no)+'</h2>'+
+    x='<h2>Record payment · '+esc(m.no)+(m.subject?' · '+esc(m.subject):'')+'</h2>'+
       '<div class="note">Balance on this invoice: <b class="num">LKR '+fmt2(m.balance)+'</b></div>'+
       (payLines(m.balance).length?'<div class="fld"><label for="m-match">Match to a bank payment</label><select class="f" id="m-match" data-m="match"><option value="">No, enter the payment by hand</option>'+
         payLines(m.balance).map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===m.match?' selected':'')+'>'+esc(String(a.date||'').slice(0,10)+' · LKR '+fmt2(Math.abs(num(a.amount)))+' · '+String(a.description||a.suggestion||a.payee||'').slice(0,50))+'</option>';}).join('')+
@@ -853,7 +853,7 @@ function modalBody(m){
       '<div class="fld"><label for="m-amount">Amount (LKR)</label><input class="f" inputmode="decimal" id="m-amount" data-m="amount" value="'+esc(m.amount)+'"></div></div>'+
       '<div class="fld"><label for="m-method">How it was paid</label><select class="f" id="m-method" data-m="method">'+methods.map(function(z){return '<option'+(z===m.method?' selected':'')+'>'+esc(z)+'</option>';}).join('')+'</select></div>'+
       '<div class="note">Paying less than the balance marks the invoice as part paid.</div>')+
-      '<div class="btnrow"><button class="btn primary" data-act="m-pay">Record payment</button><button class="btn" data-act="m-close">Cancel</button></div>';
+      '<div class="btnrow"><button class="btn primary" data-act="m-pay">Record payment</button>'+(m.fromBank?'<button class="btn" data-act="m-tobank">Something else</button>':'')+'<button class="btn" data-act="m-close">Cancel</button></div>';
   } else if(m.kind==='entry'){
     x=entryBody(m);
   } else if(m.kind==='acct'){ x=acctBody(m);
@@ -949,6 +949,9 @@ function doAct(act,el){
     case 'q-review':
       var ai=(DATA.approvals||[]).filter(function(x){return x.id===attr('data-id');})[0];
       if(!ai) break;
+      var pt=payTarget(ai);
+      if(pt){ state.dtype='invoice'; state.dno=pt.number;
+        openModal({kind:'pay',no:pt.number,subject:pt.subject||'',balance:invBal(pt),date:String(ai.date||TODAY).slice(0,10),amount:String(invBal(pt)),method:'Bank transfer',match:ai.id,fromBank:true}); break; }
       if(ai.kind==='payment'||ai.kind==='adjust'){
         state.qid=ai.id;
         openModal({kind:'confirm',title:ai.kind==='payment'?'Record payment on '+ai.doc_number+'?':'Reduce entry '+ai.adjust_entry+'?',
@@ -957,6 +960,7 @@ function doAct(act,el){
           ok:'Approve',okAct:'m-q-approve'});
       } else openEntryForm({mode:'approve',item:ai});
       break;
+    case 'm-tobank': closeModal(); go('bank'); break;
     case 'm-q-approve': call('approveItem',[state.qid,{}],function(){closeModal();go(state.view);},'Approved'); break;
     case 'set-pause': (function(on){window.OBAPI('obwSetPause',[on]).then(function(){DATA.settings.auto_file_off=on?'yes':'no';DATA.settings.claude_off=on?'yes':'no';toast(on?'Auto-filing and Claude sorting paused':'Auto-filing and Claude sorting back on',true);go('settings');},function(e){toast((e&&e.message)||String(e));});})(attr('data-on')==='1'); break;
     case 'q-bulk': approveBulk(); break;
@@ -1069,8 +1073,22 @@ function vEntries(){
     (rows||'<tr><td colspan="7" class="empty">No entries match.</td></tr>')+'</tbody></table>'+more+'</div>'+
     '<p class="note" style="margin-top:12px">'+((admin||ROLE==='accountant')?'Click a row to '+(admin?'edit':'reclassify or split')+' it. Entries that come from an invoice open the invoice. ':'')+'Costs count on their cost date; income on the invoice date.</p>';
 }
+/* Money in from the bank that looks like it pays an open invoice: names it, or comes from a client who owes. Filing it as plain income would count
+   the income twice and leave the invoice unpaid, so it goes through Record payment instead. Returns the best invoice, or null. */
+function payTarget(a){
+  if(!a||a.kind!=='income'||!a.bank_line) return null;
+  var open=(DATA.invoices||[]).filter(function(i){return ['draft','paid','void','cancelled'].indexOf(i.status)<0&&!invLegacy(i)&&invBal(i)>0.005;})
+    .sort(function(x,y){return String(x.date).localeCompare(String(y.date));});
+  var hit=[a.doc_number,a.description,a.suggestion].join(' ').match(/INV-\d+/g)||[];
+  var named=open.filter(function(i){return hit.indexOf(i.number)>=0;}); if(named.length) return named[0];
+  var key=function(s){return shortClient(s).toLowerCase();}, who=key(a.payee), amt=Math.abs(num(a.amount));
+  var mine=who?open.filter(function(i){return key(i.client)===who;}):[];
+  return mine.filter(function(i){return Math.abs(invBal(i)-amt)<0.005;})[0]||mine[0]||null;
+}
+/* invoices are always named by number and subject */
+function invLabel(i){return i.number+(i.subject||i.label?' · '+(i.subject||i.label):'');}
 function bulkOk(a){
-  return ROLE==='admin'&&a.status==='pending'&&a.confidence==='high'&&!a.doc_url&&(a.source==='rule'||a.source==='ai')&&
+  return !payTarget(a)&&ROLE==='admin'&&a.status==='pending'&&a.confidence==='high'&&!a.doc_url&&(a.source==='rule'||a.source==='ai')&&
     (a.kind==='payment'||a.kind==='adjust'||(String(a.payee||'').trim()&&(a.kind==='income'||!!a.cost_type)));
 }
 function vQueue(){
