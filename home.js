@@ -46,9 +46,9 @@
       '<p class="hm-big num"><span data-hm-count="' + Math.round(s.v) + '">' + fmt(s.v) + '</span> <small>LKR</small></p>' +
       '<div class="hm-bar">' + bar + '</div><div class="hm-keys">' + key + '</div></div>' +
       '<div class="hm-stats">' +
-        '<div class="kpi"><span class="mono">Bank</span><b class="num">' + (cash == null ? '–' : fmt(cash)) + '</b></div>' +
-        '<div class="kpi"><span class="mono">Owed</span><b class="num">' + fmt(owed) + '</b></div>' +
-        '<div class="kpi"><span class="mono">For tax</span><b class="num">' + fmt(t.setAside) + '</b></div></div>';
+        '<div class="kpi navcard" data-view="bank" role="button" tabindex="0"><span class="mono">Bank</span><b class="num">' + (cash == null ? '–' : fmt(cash)) + '</b></div>' +
+        '<div class="kpi navcard" data-owes="" role="button" tabindex="0"><span class="mono">Owed</span><b class="num">' + fmt(owed) + '</b></div>' +
+        '<div class="kpi navcard" data-view="pay" role="button" tabindex="0"><span class="mono">For tax</span><b class="num">' + fmt(t.setAside) + '</b></div></div>';
     if (ROLE === 'admin') h += '<div class="hm-needhead"><h2>Needs you · ' + n + '</h2><span class="note">' + (fc ? fmt(fc) + ' filed for you' : '') + '</span></div>' +
       '<div class="hm-list">' + (list.length ? list.map(itemHtml).join('') : '<p class="note hm-done">All caught up. Nothing needs you.</p>') +
       (n > list.length ? '<button class="btn hm-more" type="button" data-gotab="queue">See all ' + n + '</button>' : '') + '</div>';

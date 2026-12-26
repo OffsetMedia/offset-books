@@ -186,3 +186,16 @@ svg text { font-family: 'Inter Tight', system-ui, sans-serif !important; }
 :root[data-theme="light"] .hm-seg, :root[data-theme="light"] .hm-key i { background: #C4C4BE; }
 :root[data-theme="light"] .hm-seg.on, :root[data-theme="light"] .hm-key.on i { background: var(--accent); }
 :root[data-theme="light"] .card, :root[data-theme="light"] .panel, :root[data-theme="light"] .kpi, :root[data-theme="light"] .tile { box-shadow: none !important; }
+
+/* ---------- clickable figures, bank split (26 Dec 2026) ---------- */
+.navcard, .navrow { cursor: pointer; }
+.navcard:active { transform: scale(.98); }
+button.navrow { width: 100%; background: none; border: 0; border-top: 1px solid var(--row); color: inherit; font: inherit; font-size: 13px; text-align: left; min-height: 44px; }
+.navrow.sub { padding-left: 14px; color: var(--mut); }
+.navcard:focus-visible, .navrow:focus-visible { outline: 2px solid var(--accent, #E5627E); outline-offset: 2px; }
+.bk-bar { display: flex; gap: 3px; height: 8px; margin: 6px 0 4px; }
+.bk-bar i, .bk-bar b { display: block; height: 100%; border-radius: 4px; min-width: 0; }
+.bk-bar i { background: var(--accent, #E5627E); } .bk-bar b { background: var(--mut); opacity: .45; }
+.whylist { max-height: 52vh; overflow: auto; margin: 10px 0; }
+.bk-split { gap: 0 !important; } .bk-split .bk-bar { margin: 12px 0; } .bk-split .note { margin-top: 12px; }
+@media (max-width: 640px) { .grid.g3 > .panel.navcard { grid-column: 1 / -1; } }

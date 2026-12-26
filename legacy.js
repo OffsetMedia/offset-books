@@ -44,13 +44,38 @@ function splitNote(n){return String(n||'').replace(/SPLIT:([\w|]+)\s*/,function(
 function invNo(e){var m=/(NOINV-[\w-]+|INV-\d+)/.exec(String(e.doc_number||'')+' '+String(e.description||''));return m?m[1]:'';}
 
 /* ---------- derived figures (all client-side) ---------- */
+/* ---------- accrual basis: income counts in the month of its invoice, even if the client pays later ----------
+   1. an income line that settles one invoice counts in that invoice's month (one receipt for several invoices keeps its own date);
+   2. a sent invoice that is not paid and has no income line yet still counts, on its own date. As soon as a line exists, the line is used instead.
+   Display only: nothing here changes the database. */
+function lineInvs(e){
+  var dn=/INV-(\d{6})(\d{2})((?:[\/+]\d{2})+)/.exec(String(e.notes||''));
+  if(dn) return ['INV-'+dn[1]+dn[2]].concat(dn[3].split(/[\/+]/).filter(String).map(function(x){return 'INV-'+dn[1]+x;}));
+  var m=String(e.doc_number||'').match(/INV-\d+/g)||String(e.description||'').match(/INV-\d+/g)||[];
+  return m.filter(function(n,i){return m.indexOf(n)===i;});
+}
+var _acc=null;
+function accr(){
+  if(_acc&&_acc.d===DATA&&_acc.n===DATA.entries.length&&_acc.v===(DATA.invoices||[]).map(function(i){return i.number+i.status+i.date+i.total;}).join()) return _acc;
+  var by={}, seen={};
+  (DATA.invoices||[]).forEach(function(i){by[i.number]=i;});
+  DATA.entries.forEach(function(e){if(e.kind==='income') lineInvs(e).forEach(function(n){seen[n]=1;});});
+  _acc={d:DATA,n:DATA.entries.length,v:(DATA.invoices||[]).map(function(i){return i.number+i.status+i.date+i.total;}).join(),by:by,
+    open:(DATA.invoices||[]).filter(function(i){return !seen[i.number]&&['draft','paid','void','cancelled'].indexOf(i.status)<0&&!invLegacy(i)&&invDue(i)>0;})};
+  return _acc;
+}
+function accDate(e){
+  if(e.kind!=='income') return String(e.date).slice(0,10);
+  var n=lineInvs(e), i=n.length===1?accr().by[n[0]]:null;
+  return i&&i.status!=='void'&&/^\d{4}-\d{2}/.test(String(i.date))?String(i.date).slice(0,10):String(e.date).slice(0,10);
+}
 function compute(){
   var byP={}, byM={}, general={costs:0,byType:{}};
   DATA.projects.forEach(function(p){byP[p.id]={p:p,invoiced:0,received:0,costs:0,byType:{},ninv:0,missing:0};});
   function bm(m){return byM[m]||(byM[m]={rev:0,cost:0,over:0,n:0,prod:{rev:0,cost:0},ai:{rev:0,cost:0},hasAi:false});}
   var aiAny=false;
   DATA.entries.forEach(function(e){
-    var a=num(e.amount), m=String(e.date).slice(0,7);
+    var a=num(e.amount), m=accDate(e).slice(0,7);
     var s = e.project && byP[e.project] ? byP[e.project] : null;
     var ai = String(e.business_line)==='AI data'; if(ai) aiAny=true;
     if(e.kind==='income'){
@@ -61,6 +86,11 @@ function compute(){
       if(s && docInfo(e).miss) s.missing++;
       var b2=bm(m); b2.cost+=a; if(!s) b2.over+=a; (ai?b2.ai:b2.prod).cost+=a;
     }
+  });
+  accr().open.forEach(function(i){
+    var a=invDue(i), s=i.project&&byP[i.project]?byP[i.project]:null, b=bm(String(i.date).slice(0,7));
+    if(s){s.invoiced+=a; s.ninv++; s.received+=invPaid(i);}
+    b.rev+=a; b.n++; b.prod.rev+=a;
   });
   Object.keys(byP).forEach(function(k){
     var s=byP[k]; s.owed=s.invoiced-s.received; s.profit=s.invoiced-s.costs; s.margin=s.invoiced?s.profit/s.invoiced:0;
@@ -133,6 +163,30 @@ function card(l,v,cls,sub){return '<div class="card"><span class="mono">'+esc(l)
 function invoiceInfo(){var m={};(DATA.invoices||[]).forEach(function(i){m[i.number]=i;});return m;}
 function sentDate(inv){try{return JSON.parse(inv.status_dates||'{}').sent||'';}catch(e){return '';}}
 
+/* the lines behind a dashboard figure */
+function openWhy(k){
+  var m=state.month, rows=[], ai=k==='ai', T={profit:'Profit',rev:'Revenue',cost:'Costs',prod:'Production',ai:'AI data'};
+  DATA.entries.forEach(function(e){
+    if(accDate(e).slice(0,7)!==m||(e.kind!=='income'&&(e.kind!=='cost'||notPL(e)))) return;
+    var isAi=String(e.business_line)==='AI data';
+    if((k==='rev'&&e.kind!=='income')||(k==='cost'&&e.kind!=='cost')||(ai&&!isAi)||(k==='prod'&&isAi)) return;
+    var n=lineInvs(e), i=n.length===1?accr().by[n[0]]:null;
+    rows.push({eid:e.id,no:i?i.number:'',date:accDate(e),t:i?shortClient(i.client)+' · '+invLabel(i):[e.payee,projName(e.project)||(e.kind==='cost'?'Overhead':''),e.cost_type].filter(Boolean).join(' · '),amt:num(e.amount),neg:e.kind==='cost'&&k!=='cost',tag:e.kind==='income'&&e.paid_status!=='paid'?'Not paid yet':''});
+  });
+  if(k!=='cost'&&!ai) accr().open.forEach(function(i){if(String(i.date).slice(0,7)===m) rows.push({no:i.number,date:i.date,t:shortClient(i.client)+' · '+invLabel(i),amt:invDue(i),tag:'Not paid yet'});});
+  rows.sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
+  openModal({kind:'why',title:T[k]+' · '+monthLabel(m),rows:rows,total:rows.reduce(function(t,r){return t+(r.neg?-r.amt:r.amt);},0),note:'Income counts in the month of its invoice, paid or not. Tap a line to open it.'});
+}
+function navClick(t){
+  var w=t.closest('[data-why]'); if(w){openWhy(w.getAttribute('data-why'));return true;}
+  var o=t.closest('[data-owes]'); if(o){state.dtab='invoice';state.dfilter='All';state.dsearch=o.getAttribute('data-owes');go('docs');return true;}
+  if(state.modal&&state.modal.kind==='why'&&t.closest('[data-doc]')) closeModal();
+  return false;
+}
+document.addEventListener('keydown',function(e){
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('.navcard,.navrow:not(button)')){e.preventDefault();e.stopImmediatePropagation();e.target.click();}
+},true);
+
 /* clients owe: open invoices (Invoices tab), grouped by client. Drafts count (billed work not yet sent). */
 function owedList(){
   var groups={}, total=0;
@@ -145,13 +199,13 @@ function owedList(){
     if(sent&&(!g.sent||sent>g.sent)) g.sent=sent;
   });
   var rows=Object.keys(groups).map(function(k){
-    var g=groups[k], name=shortClient(g.who)+(g.n>1?' · '+g.n+' invoices':(g.no?' · '+g.no:''));
+    var g=groups[k], name=shortClient(g.who)+(g.n>1?' · '+g.n+' invoices':(g.no?' · '+invLabel(accr().by[g.no]||{number:g.no}):''));
     var tag,kind;
     if(g.late>0){tag=g.late+(g.late===1?' day late':' days late');kind='late';}
     else if(g.due===TODAY){tag='Due today';kind='warn';}
     else if(g.due){tag='Due '+dshort(g.due);kind='info';}
     else {tag='Unpaid';kind='warn';}
-    return {who:name,amt:g.amt,tag:tag,kind:kind,late:g.late};
+    return {who:name,client:g.who,amt:g.amt,tag:tag,kind:kind,late:g.late};
   });
   rows.sort(function(a,b){return (b.late>0)-(a.late>0)||b.amt-a.amt;});
   return {rows:rows,total:total};
@@ -215,19 +269,19 @@ function vDashboard0(){
   /* business lines */
   function lineCard(name,tag,tagc,d,empty){
     var p=d.rev-d.cost;
-    return '<div class="panel"><div class="ptitle"><strong>'+name+'</strong><span class="mono" style="color:'+tagc+';margin:0">'+tag+'</span></div>'+
+    return '<div class="panel navcard" data-why="'+(name==='AI data'?'ai':'prod')+'" role="button" tabindex="0"><div class="ptitle"><strong>'+name+'</strong><span class="mono" style="color:'+tagc+';margin:0">'+tag+'</span></div>'+
       (empty?'<div class="trio"><div><span class="k">Revenue</span><strong>-</strong></div><div><span class="k">Costs</span><strong>-</strong></div><div><span class="k">Profit</span><strong>-</strong></div></div><div class="sub" style="margin:0">No AI data entries yet</div>'
       :'<div class="trio"><div><span class="k">Revenue</span><strong class="num">'+fmt(d.rev)+'</strong></div><div><span class="k">Costs</span><strong class="num">'+fmt(d.cost)+'</strong></div><div><span class="k">Profit</span><strong class="num" style="color:'+(p<0?'var(--over)':'var(--good)')+'">'+fmt(p)+'</strong></div></div>')+'</div>';
   }
   var fyProfit=0; ms.forEach(function(x){if(x<=cm){var q=mo(x);fyProfit+=q.rev-q.cost;}});
   var setAside=Math.max(0,fyProfit)*(num(DATA.settings.tax_rate)||0.3), tx=nextTax();
-  var taxCard='<div class="panel"><div class="ptitle"><strong>Tax</strong><span class="mono" style="color:var(--warn);margin:0">'+(tx?'Due '+dshort(tx.date):'')+'</span></div>'+
+  var taxCard='<div class="panel navcard" data-view="pay" role="button" tabindex="0"><div class="ptitle"><strong>Tax</strong><span class="mono" style="color:var(--warn);margin:0">'+(tx?'Due '+dshort(tx.date):'')+'</span></div>'+
     '<div class="trio"><div><span class="k">Set aside</span><strong class="num">'+fmt(setAside)+'</strong></div><div><span class="k">Instalment</span><strong>-</strong></div><div><span class="k">Days left</span><strong class="num" style="color:var(--warn)">'+(tx?tx.days:'-')+'</strong></div></div>'+
     '<div class="sub" style="margin:0">Set aside is an estimate: '+Math.round((num(DATA.settings.tax_rate)||0.3)*100)+'% of profit to date. Instalment amount to be agreed with the accountant.</div></div>';
 
   /* owed + coming up */
-  var owedHtml=ow.rows.map(function(r){return '<div class="lrow"><span>'+esc(r.who)+'</span><span class="r"><span class="tag '+r.kind+'">'+esc(r.tag)+'</span><strong class="num">'+fmt(r.amt)+'</strong></span></div>';}).join('')||'<div class="note" style="padding-top:8px">Nothing outstanding.</div>';
-  var upHtml=comingUp().map(function(u){return '<div class="lrow"><span class="l"><span class="d">'+(u.date?dshort(u.date):esc(u.label))+'</span><span>'+esc(u.what)+'</span></span><strong class="num">'+esc(u.amt)+'</strong></div>';}).join('')||'<div class="note" style="padding-top:8px">Nothing due in the next 45 days.</div>';
+  var owedHtml=ow.rows.map(function(r){return '<div class="lrow navrow" data-owes="'+esc(r.client)+'" role="button" tabindex="0"><span>'+esc(r.who)+'</span><span class="r"><span class="tag '+r.kind+'">'+esc(r.tag)+'</span><strong class="num">'+fmt(r.amt)+'</strong></span></div>';}).join('')||'<div class="note" style="padding-top:8px">Nothing outstanding.</div>';
+  var upHtml=comingUp().map(function(u){return '<div class="lrow navrow" data-view="'+(u.date?'cal':'vendors')+'" role="button" tabindex="0"><span class="l"><span class="d">'+(u.date?dshort(u.date):esc(u.label))+'</span><span>'+esc(u.what)+'</span></span><strong class="num">'+esc(u.amt)+'</strong></div>';}).join('')||'<div class="note" style="padding-top:8px">Nothing due in the next 45 days.</div>';
 
   /* claude spend */
   var usage=DATA.aiusage||null, spend='';
@@ -255,9 +309,9 @@ function vDashboard0(){
   return pendBanner+'<div class="head"><div><span class="mono">Dashboard · '+fyLabel()+' · LKR</span><h1 style="font-size:64px;font-weight:900">'+esc(monthLabel(m))+'</h1></div>'+
     '<div class="mnav"><button class="btn sq" data-mshift="-1" aria-label="Previous month"'+(prevOk?'':' disabled')+'>&lsaquo;</button><button class="btn sq" data-mshift="1" aria-label="Next month"'+(nextOk?'':' disabled')+'>&rsaquo;</button></div></div>'+
     '<div class="grid g4">'+
-      '<div class="card profit hero span2"><span class="mono">Profit this month</span><span class="big num '+sgn(profit)+'">'+fmt(profit)+'</span><span class="sub" style="margin:0">'+(o.rev?margin+'% margin · production and AI combined':'No revenue booked this month')+'</span></div>'+
-      '<div class="card tile"><span class="mono">Revenue</span><span class="big num">'+fmt(o.rev)+'</span><span class="sub" style="margin:0">'+o.n+(o.n===1?' invoice':' invoices')+'</span></div>'+
-      '<div class="card tile"><span class="mono">Costs</span><span class="big num">'+fmt(o.cost)+'</span><span class="sub" style="margin:0">Overheads '+fmt(o.over)+'</span></div>'+
+      '<div class="card profit hero span2 navcard" data-why="profit" role="button" tabindex="0"><span class="mono">Profit this month</span><span class="big num '+sgn(profit)+'">'+fmt(profit)+'</span><span class="sub" style="margin:0">'+(o.rev?margin+'% margin · production and AI combined':'No revenue booked this month')+'</span></div>'+
+      '<div class="card tile navcard" data-why="rev" role="button" tabindex="0"><span class="mono">Revenue</span><span class="big num">'+fmt(o.rev)+'</span><span class="sub" style="margin:0">'+o.n+(o.n===1?' invoice':' invoices')+'</span></div>'+
+      '<div class="card tile navcard" data-why="cost" role="button" tabindex="0"><span class="mono">Costs</span><span class="big num">'+fmt(o.cost)+'</span><span class="sub" style="margin:0">Overheads '+fmt(o.over)+'</span></div>'+
     '</div>'+
     '<div class="grid g3">'+
       lineCard('Production','By project','#8FA2FF',o.prod,false)+
@@ -457,7 +511,8 @@ function mirrorLine(){
 function vBooks(){
   var months=fyMonths(), names=['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
   var sums={};
-  DATA.entries.forEach(function(e){ if(e.kind==='income'||e.kind==='cost'){ var k=e.account+'|'+String(e.date).slice(0,7); sums[k]=(sums[k]||0)+num(e.amount);} });
+  DATA.entries.forEach(function(e){ if(e.kind==='income'||e.kind==='cost'){ var k=e.account+'|'+accDate(e).slice(0,7); sums[k]=(sums[k]||0)+num(e.amount);} });
+  accr().open.forEach(function(i){var k=(i.project?'4010':'4090')+'|'+String(i.date).slice(0,7); sums[k]=(sums[k]||0)+invDue(i);});
   function block(types,title){
     var accs=DATA.accounts.filter(function(a){return types.indexOf(a.type)>=0;}), tot=months.map(function(){return 0;}), h='<tr class="group"><td colspan="14">'+title+'</td></tr>';
     accs.forEach(function(a){
@@ -500,7 +555,8 @@ function invPaid(i){return i.status==='paid'?invDue(i):num(i.paid_amount);}
 function invBal(i){return i.status==='draft'?invDue(i):Math.max(0,r2(invDue(i)-invPaid(i)));}
 /* Old Zoho invoices kept for the audit trail (before the app's books start): never counted as owed. */
 function invLegacy(i){var n=String(i.notes||'');return /imported from zoho/i.test(n)&&/before the app/i.test(n);}
-function invOwed(i){return (invLegacy(i)||i.status==='void'||i.status==='cancelled')?0:invBal(i);}
+/* a draft marked "Not owed" in its notes (a written-off duplicate) is not money a client owes */
+function invOwed(i){return (invLegacy(i)||(i.status==='draft'&&/not owed/i.test(String(i.notes||'')))||i.status==='void'||i.status==='cancelled')?0:invBal(i);}
 function invStatus(i){
   var s=i.status; if(s==='draft'||s==='paid'||s==='void'||s==='cancelled') return s;
   var due=String(i.due||'').slice(0,10);
@@ -854,6 +910,9 @@ function modalBody(m){
       '<div class="fld"><label for="m-method">How it was paid</label><select class="f" id="m-method" data-m="method">'+methods.map(function(z){return '<option'+(z===m.method?' selected':'')+'>'+esc(z)+'</option>';}).join('')+'</select></div>'+
       '<div class="note">Paying less than the balance marks the invoice as part paid.</div>')+
       '<div class="btnrow"><button class="btn primary" data-act="m-pay">Record payment</button>'+(m.fromBank?'<button class="btn" data-act="m-tobank">Something else</button>':'')+'<button class="btn" data-act="m-close">Cancel</button></div>';
+  } else if(m.kind==='why'){
+    x='<h2>'+esc(m.title)+'</h2><div class="note">'+esc(m.note)+'</div><div class="whylist">'+(m.rows.map(function(r){return '<div class="lrow navrow" '+(r.no?'data-doc="invoice|'+esc(r.no)+'"':'data-eid="'+esc(r.eid)+'"')+' role="button" tabindex="0"><span class="l"><span class="d">'+dshort(r.date)+'</span><span>'+esc(r.t)+(r.tag?' <span class="tag warn">'+esc(r.tag)+'</span>':'')+'</span></span><strong class="num">'+(r.neg?'- ':'')+fmt(r.amt)+'</strong></div>';}).join('')||'<div class="note" style="padding:14px 0">Nothing this month.</div>')+
+      '</div><div class="lrow"><b>Total</b><strong class="num">'+fmt(m.total)+'</strong></div><div class="btnrow"><button class="btn" data-act="m-close">Close</button></div>';
   } else if(m.kind==='entry'){
     x=entryBody(m);
   } else if(m.kind==='acct'){ x=acctBody(m);
@@ -1968,10 +2027,11 @@ function spendRoom(){
   var cash=DATA.cash?num(DATA.cash.balance):null, end=addDays(TODAY,horizon);
   var recv=0, recvSoon=0, pay=0, inv=invoiceInfo(), fixed=0, bills=0, fyProfit=0, fy0=fyMonths()[0], fy1=fyMonths()[11];
   DATA.entries.forEach(function(e){
-    var a=num(e.amount), d=String(e.date).slice(0,10);
+    var a=num(e.amount), d=accDate(e);
     if(e.kind==='cost'&&String(e.account)!=='1400'&&e.paid_status!=='paid'){var o2=a-paidOf(e); if(o2>0.005) pay+=o2;}
     if(d>=fy0+'-01'&&d<=TODAY&&!notPL(e)&&(e.kind==='income'||e.kind==='cost')){fyProfit+=(e.kind==='income'?a:-a);}
   });
+  accr().open.forEach(function(i){if(String(i.date)>=fy0+'-01'&&String(i.date).slice(0,10)<=TODAY) fyProfit+=invDue(i);});
   (DATA.invoices||[]).forEach(function(i){var o=invOwed(i); if(o<=0.005) return; recv+=o; var due=String(i.due||'').slice(0,10); if(i.status!=='draft'&&(!due||due<=end)) recvSoon+=o;});
   (DATA.recurring||[]).forEach(function(r){
     var amt=num(r.amount), day=num(r.day); if(!amt||!day) return; fixed+=amt;
@@ -1992,7 +2052,16 @@ function spendPanel(compact){
   var head='<div class="ptitle"><span class="h2big">Spending room</span><span class="mono" style="color:var(--muted)">Bank as at '+esc(dshort(r.asAt))+'</span></div>'+
     '<div class="grid g2" style="margin:8px 0 4px"><div><span class="mono">Safe to spend now</span><div class="big num '+(r.safe>0?'':'neg')+'">'+esc(big(r.safe))+'</div><div class="note">Cash only, keeps the buffer and everything we owe covered.</div></div>'+
     '<div><span class="mono">If clients pay what is due</span><div class="big num '+(r.withClients>0?'':'neg')+'">'+esc(big(r.withClients))+'</div><div class="note">Adds LKR '+fmt(r.recvSoon)+' of invoices due in the next '+r.horizon+' days or overdue.</div></div></div>';
-  if(compact) return '<div class="panel" style="margin-bottom:14px">'+head+'<a class="link" data-view="pay" tabindex="0">See how this is worked out</a></div>';
+  if(compact){
+    var aside=[['Vendors we owe',r.pay,'vendors'],['Bills, next '+r.horizon+' days',r.bills,'cal'],['Tax',r.tax+r.wht,'pay'],['Safety buffer',r.buffer,'pay']], need=aside.reduce(function(t,x){return t+x[1];},0), free=Math.max(0,r.cash-need), top=Math.max(r.cash,need)||1;
+    return '<div class="panel bk-split" style="margin-bottom:14px"><div class="ptitle"><span class="h2big">In the bank</span><span class="mono" style="color:var(--muted)">Statement to '+esc(dshort(r.asAt))+'</span></div>'+
+      '<button class="lrow navrow" data-view="bank"><span>Balance</span><strong class="num">'+fmt(r.cash)+'</strong></button>'+
+      '<div class="bk-bar" role="img" aria-label="Free '+fmt(free)+', needed '+fmt(need)+'"><i style="width:'+(free/top*100)+'%"></i><b style="width:'+(need/top*100)+'%"></b></div>'+
+      '<div class="lrow"><span>Free to spend</span><strong class="num '+(free>0?'':'neg')+'">'+fmt(free)+'</strong></div>'+
+      '<div class="lrow"><span>Set aside'+(need>r.cash?' (short by '+fmt(need-r.cash)+')':'')+'</span><strong class="num">'+fmt(need)+'</strong></div>'+
+      aside.map(function(x){return '<button class="lrow navrow sub" data-view="'+x[2]+'"><span>'+esc(x[0])+'</span><span class="num">'+fmt(x[1])+'</span></button>';}).join('')+
+      '<div class="note">Clients should pay LKR '+fmt(r.recvSoon)+' in the next '+r.horizon+' days, including overdue. <a class="link" data-view="pay" tabindex="0">See how this is worked out</a></div></div>';
+  }
   return '<div class="panel">'+head+'<div style="margin-top:10px">'+line('Cash in the bank',r.cash,'Latest imported statement',false)+
     line('Owed to vendors',r.pay,'Unpaid costs',true)+line('Monthly bills, next '+r.horizon+' days',r.bills,'From the monthly bills list below',true)+
     line('Withholding tax this month',r.wht,'',true)+line('Income tax set aside',r.tax,'Estimate: '+Math.round((num(DATA.settings.tax_rate)||0.3)*100)+'% of profit this year to date',true)+
@@ -2059,6 +2128,7 @@ function projSave(){
 document.addEventListener('click',function(e){
   var t=e.target;
   if(t.closest('a.dl')) return;
+  if(navClick(t)) return;
   var ac=t.closest('[data-act]'); if(ac){ if(!ac.disabled) doAct(ac.getAttribute('data-act'),ac); return; }
   var vd=t.closest('[data-vendor]'); if(vd){state.vsel=vd.getAttribute('data-vendor');go('vendors');return;}
   var at=t.closest('[data-atab]'); if(at){state.atab=at.getAttribute('data-atab');go('acct');return;}
